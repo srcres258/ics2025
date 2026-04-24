@@ -38,6 +38,7 @@
         ncurses
         ncurses.dev
         SDL2
+        SDL2.dev       # headers and sdl2-config for native AM builds
         SDL2_image
         zlib
 
@@ -129,6 +130,9 @@
         name = "ysyx-ics2025";
         targetPkgs = _: devPkgs;
         profile = shellProfile;
+        # sdl2-compat's sdl2-config script hardcodes -I/SDL2.
+        # This symlink makes /SDL2 resolve to the actual headers.
+        extraBwrapArgs = [ "--symlink" "usr/include/SDL2" "/SDL2" ];
       };
     in
     {
