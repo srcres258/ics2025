@@ -10,3 +10,7 @@
 !.gitignore
 !init.sh
 /fceux-am
+
+!flake.nix
+!flake.lock
+
