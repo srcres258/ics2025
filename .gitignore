@@ -13,4 +13,5 @@
 
 !flake.nix
 !flake.lock
+!AGENTS.md
 
