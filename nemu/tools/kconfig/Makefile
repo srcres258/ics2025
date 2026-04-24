@@ -15,7 +15,17 @@ ifeq ($(NAME),conf)
 SRCS += conf.c
 else ifeq ($(NAME),mconf)
 SRCS += mconf.c $(shell find lxdialog/ -name "*.c")
-LIBS += -lncurses
+# Use pkg-config for ncurses if available, fall back to plain -lncurses.
+# The pkg-config path provides the wide-char flags (-D_XOPEN_SOURCE=600)
+# and links against libncursesw, matching NixOS / FHS-chroot ncurses.
+NCURSES_CFLAGS := $(shell pkg-config --cflags ncurses 2>/dev/null)
+NCURSES_LIBS   := $(shell pkg-config --libs   ncurses 2>/dev/null)
+ifneq ($(NCURSES_LIBS),)
+  CFLAGS += $(NCURSES_CFLAGS)
+  LIBS   += $(NCURSES_LIBS)
+else
+  LIBS += -lncurses
+endif
 else
 $(error bad target=$(NAME))
 endif

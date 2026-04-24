@@ -31,11 +31,12 @@
 
         # Libraries needed by NEMU
         #   - readline: debugger REPL
-        #   - ncurses: menuconfig (kconfig mconf dialog)
+        #   - ncurses (+dev): menuconfig (kconfig mconf dialog)
         #   - SDL2 / SDL2_image: VGA / audio device emulation
         #   - zlib: snapshot / save states
         readline
         ncurses
+        ncurses.dev
         SDL2
         SDL2_image
         zlib
@@ -102,20 +103,23 @@
         # We create symlinks in /usr/local/bin so that both names work.
         # ------------------------------------------------------------------
         if command -v riscv64-unknown-linux-gnu-gcc &>/dev/null; then
-          # Try /usr/local/bin first; fall back to a user-local bin dir
-          if [ -w /usr/local/bin ] 2>/dev/null; then
+          # Try /usr/local/bin first; fall back to ~/.local/bin if FHS chroot
+          # mounts /usr/local read-only.
+          if mkdir -p /usr/local/bin 2>/dev/null; then
             _bindir="/usr/local/bin"
-          else
-            _bindir="''${XDG_DATA_HOME:-$HOME/.local/share}/riscv-bridge"
+          elif mkdir -p "$HOME/.local/bin" 2>/dev/null; then
+            _bindir="$HOME/.local/bin"
+            # Ensure it is on PATH for the rest of the session
+            export PATH="$_bindir:$PATH"
           fi
-          mkdir -p "$_bindir" 2>/dev/null || true
-          export PATH="$_bindir:$PATH"
-          for _cmd in gcc g++ ld ar objdump objcopy readelf; do
-            _target="$_bindir/riscv64-linux-gnu-$_cmd"
-            if [ ! -e "$_target" ]; then
-              ln -sf "$(command -v riscv64-unknown-linux-gnu-$_cmd)" "$_target" 2>/dev/null || true
-            fi
-          done
+          if [ -n "$_bindir" ]; then
+            for _cmd in gcc g++ ld ar objdump objcopy readelf; do
+              _target="$_bindir/riscv64-linux-gnu-$_cmd"
+              if [ ! -e "$_target" ]; then
+                ln -sf "$(command -v riscv64-unknown-linux-gnu-$_cmd)" "$_target" 2>/dev/null || true
+              fi
+            done
+          fi
           unset _bindir _cmd _target
         fi
       '';

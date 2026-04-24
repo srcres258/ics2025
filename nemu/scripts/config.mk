@@ -38,6 +38,14 @@ $(CONF):
 $(MCONF):
 	$(Q)$(MAKE) $(silent) -C $(KCONFIG_PATH) NAME=mconf
 
+# Ensure make clean also removes the kconfig tools; otherwise a stale mconf
+# binary built against a different ncurses library (e.g. outside the Nix
+# FHS chroot) persists and causes segfaults at runtime.
+clean: clean-kconfig
+.PHONY: clean-kconfig
+clean-kconfig:
+	$(Q)$(MAKE) -s -C $(KCONFIG_PATH) clean
+
 $(FIXDEP):
 	$(Q)$(MAKE) $(silent) -C $(FIXDEP_PATH)
 
