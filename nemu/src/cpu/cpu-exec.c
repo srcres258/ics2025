@@ -30,6 +30,47 @@ uint64_t g_nr_guest_inst = 0;
 static uint64_t g_timer = 0; // unit: us
 static bool g_print_step = false;
 
+#ifdef CONFIG_IRINGBUF
+#define IRINGBUF_SIZE 16
+
+typedef struct {
+  vaddr_t pc;
+  uint32_t inst;
+} IRingBufEntry;
+
+static IRingBufEntry iringbuf[IRINGBUF_SIZE];
+static int iringbuf_ptr = 0;
+static int iringbuf_cnt = 0;
+
+static inline void iringbuf_record(vaddr_t pc, uint32_t inst) {
+  iringbuf[iringbuf_ptr].pc = pc;
+  iringbuf[iringbuf_ptr].inst = inst;
+  iringbuf_ptr = (iringbuf_ptr + 1) % IRINGBUF_SIZE;
+  iringbuf_cnt++;
+}
+
+static void iringbuf_display() {
+  int total = iringbuf_cnt < IRINGBUF_SIZE ? iringbuf_cnt : IRINGBUF_SIZE;
+  if (total == 0) return;
+
+  int start = iringbuf_cnt < IRINGBUF_SIZE ? 0 : iringbuf_ptr;
+  int fault_idx = (iringbuf_ptr - 1 + IRINGBUF_SIZE) % IRINGBUF_SIZE;
+
+  printf("\n");
+  for (int i = 0; i < total; i++) {
+    int idx = (start + i) % IRINGBUF_SIZE;
+    const char *mark = (idx == fault_idx) ? "--> " : "    ";
+    printf("%s" FMT_WORD ": ", mark, iringbuf[idx].pc);
+    uint8_t *inst = (uint8_t *)&iringbuf[idx].inst;
+    for (int j = 3; j >= 0; j--) {
+      printf("%02x ", inst[j]);
+    }
+    printf("\n");
+  }
+  printf("\n");
+}
+#endif
+
 void device_update();
 void wp_check_all();
 
@@ -76,6 +117,7 @@ static void execute(uint64_t n) {
   Decode s;
   for (;n > 0; n --) {
     exec_once(&s, cpu.pc);
+    IFDEF(CONFIG_IRINGBUF, iringbuf_record(s.pc, s.isa.inst));
     g_nr_guest_inst ++;
     trace_and_difftest(&s, cpu.pc);
     IFDEF(CONFIG_DEVICE, device_update());
@@ -94,6 +136,9 @@ static void statistic() {
 }
 
 void assert_fail_msg() {
+#ifdef CONFIG_IRINGBUF
+  iringbuf_display();
+#endif
   isa_reg_display();
   statistic();
 }
@@ -119,6 +164,7 @@ void cpu_exec(uint64_t n) {
     case NEMU_RUNNING: nemu_state.state = NEMU_STOP; break;
 
     case NEMU_END: case NEMU_ABORT:
+      IFDEF(CONFIG_IRINGBUF, iringbuf_display());
       Log("nemu: %s at pc = " FMT_WORD,
           (nemu_state.state == NEMU_ABORT ? ANSI_FMT("ABORT", ANSI_FG_RED) :
            (nemu_state.halt_ret == 0 ? ANSI_FMT("HIT GOOD TRAP", ANSI_FG_GREEN) :

@@ -151,6 +151,13 @@ config ITRACE_COND
   string "Only trace instructions when the condition is true"
   default "true"
 
+config IRINGBUF
+  bool "Enable instruction ring buffer (iringbuf)"
+  default y
+  help
+    Record the most recently executed instructions in a ring buffer.
+    The buffer is dumped to the screen when the guest program traps or
+    aborts, providing last-execution context for debugging.
 
 config DIFFTEST
   depends on TARGET_NATIVE_ELF
