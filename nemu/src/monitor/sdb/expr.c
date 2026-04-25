@@ -177,7 +177,7 @@ static bool is_unary_op(int p, int q, int op_idx) {
   (void)q;
   int type = tokens[op_idx].type;
 
-  if (type == '!' || type == '~') {
+  if (type == '!' || type == '~' || type == TK_DEREF) {
     return true;
   }
 
@@ -208,7 +208,7 @@ static bool is_unary_op(int p, int q, int op_idx) {
 static int precedence_of(int p, int q, int idx) {
   int type = tokens[idx].type;
   if (is_unary_op(p, q, idx)) {
-    if (type == '+' || type == '-' || type == '*' || type == '!' || type == '~') {
+    if (type == '+' || type == '-' || type == '*' || type == '!' || type == '~' || type == TK_DEREF) {
       return 1;
     }
   }
@@ -304,7 +304,7 @@ static word_t eval(int p, int q, bool *success) {
       case '+': return val;
       case '~': return ~val;
       case '!': return !val;
-      case '*': return paddr_read(val, 4);
+      case '*': case TK_DEREF: return paddr_read(val, sizeof(word_t));
       default:
         *success = false;
         return 0;
@@ -360,6 +360,21 @@ word_t expr(char *e, bool *success) {
   if (!make_token(e)) {
     *success = false;
     return 0;
+  }
+
+  /* Convert unary '*' (dereference) to TK_DEREF.
+   * '*' is dereference when it appears at the start of the expression,
+   * or when the previous token is NOT a value (number, register, or ')'),
+   * i.e. when the previous token is an operator or '('.
+   */
+  for (int i = 0; i < nr_token; i++) {
+    if (tokens[i].type == '*' &&
+        (i == 0 ||
+         (tokens[i - 1].type != TK_NUM &&
+          tokens[i - 1].type != TK_REG &&
+          tokens[i - 1].type != ')'))) {
+      tokens[i].type = TK_DEREF;
+    }
   }
 
   return eval(0, nr_token - 1, success);
