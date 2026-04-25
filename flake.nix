@@ -35,6 +35,7 @@
         #   - SDL2 / SDL2_image: VGA / audio device emulation
         #   - zlib: snapshot / save states
         readline
+        readline.dev     # headers — readline.out no longer bundles include/
         ncurses
         ncurses.dev
         SDL2
