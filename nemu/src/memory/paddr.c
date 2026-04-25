@@ -36,10 +36,12 @@ static void pmem_write(paddr_t addr, int len, word_t data) {
   host_write(guest_to_host(addr), len, data);
 }
 
+#ifndef CONFIG_DEVICE
 static void out_of_bound(paddr_t addr) {
   panic("address = " FMT_PADDR " is out of bound of pmem [" FMT_PADDR ", " FMT_PADDR "] at pc = " FMT_WORD,
       addr, PMEM_LEFT, PMEM_RIGHT, cpu.pc);
 }
+#endif
 
 void init_mem() {
 #if   defined(CONFIG_PMEM_MALLOC)
@@ -51,14 +53,34 @@ void init_mem() {
 }
 
 word_t paddr_read(paddr_t addr, int len) {
-  if (likely(in_pmem(addr))) return pmem_read(addr, len);
-  IFDEF(CONFIG_DEVICE, return mmio_read(addr, len));
-  out_of_bound(addr);
-  return 0;
+  word_t data;
+  if (likely(in_pmem(addr))) {
+    data = pmem_read(addr, len);
+  } else {
+    IFDEF(CONFIG_DEVICE, data = mmio_read(addr, len);)
+    IFNDEF(CONFIG_DEVICE, { out_of_bound(addr); return 0; })
+  }
+
+  IFDEF(CONFIG_MTRACE,
+    if (MTRACE_COND) {
+      log_write("MTRACE: R " FMT_PADDR " " FMT_WORD "\n", addr, data);
+    }
+  )
+
+  return data;
 }
 
 void paddr_write(paddr_t addr, int len, word_t data) {
-  if (likely(in_pmem(addr))) { pmem_write(addr, len, data); return; }
-  IFDEF(CONFIG_DEVICE, mmio_write(addr, len, data); return);
-  out_of_bound(addr);
+  if (likely(in_pmem(addr))) {
+    pmem_write(addr, len, data);
+  } else {
+    IFDEF(CONFIG_DEVICE, mmio_write(addr, len, data);)
+    IFNDEF(CONFIG_DEVICE, { out_of_bound(addr); return; })
+  }
+
+  IFDEF(CONFIG_MTRACE,
+    if (MTRACE_COND) {
+      log_write("MTRACE: W " FMT_PADDR " " FMT_WORD "\n", addr, data);
+    }
+  )
 }

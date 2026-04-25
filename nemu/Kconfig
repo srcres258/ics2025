@@ -151,6 +151,24 @@ config ITRACE_COND
   string "Only trace instructions when the condition is true"
   default "true"
 
+config MTRACE
+  depends on TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER
+  bool "Enable memory tracer"
+  default n
+  help
+    Log every memory read/write to the trace file.
+    Warning: produces a large amount of output.
+
+config MTRACE_COND
+  depends on MTRACE
+  string "Only trace memory accesses when the condition is true"
+  default "true"
+  help
+    A C expression that evaluates to true/false. When false, memory
+    trace output is suppressed. You can refer to variables like cpu.pc,
+    addr, len, and the access type (is_write). For example:
+      "cpu.pc > 0x80001000 && addr >= 0xa0000000"
+
 config IRINGBUF
   bool "Enable instruction ring buffer (iringbuf)"
   default y
