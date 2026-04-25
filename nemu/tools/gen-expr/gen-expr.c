@@ -31,8 +31,71 @@ static char *code_format =
 "  return 0; "
 "}";
 
+static int buf_pos;
+
+static inline void gen_space() {
+  if (rand() % 3 == 0) {
+    int n = rand() % 3 + 1;
+    for (int j = 0; j < n; j++) {
+      buf[buf_pos++] = ' ';
+    }
+  }
+}
+
+static void gen_num() {
+  /* use 'u' suffix to force unsigned arithmetic in the generated C code,
+   * avoiding signed integer overflow undefined behaviour.
+   * NEMU's expression test runner strips these 'u' suffixes before parsing. */
+  uint32_t val = rand();
+  if (rand() % 2) {
+    buf_pos += sprintf(buf + buf_pos, "0x%xu", val);
+  } else {
+    buf_pos += sprintf(buf + buf_pos, "%uu", val);
+  }
+}
+
+static void gen_rand_op() {
+  static const char *ops[] = {
+    "+", "-", "*", "/", "%",
+    "==", "!=", "<", ">", "<=", ">=",
+    "<<", ">>",
+    "&", "|", "^",
+    "&&", "||"
+  };
+  gen_space();
+  buf_pos += sprintf(buf + buf_pos, "%s", ops[rand() % (sizeof(ops) / sizeof(ops[0]))]);
+  gen_space();
+}
+
+#define MAX_DEPTH 10
+static int depth = 0;
+
 static void gen_rand_expr() {
-  buf[0] = '\0';
+  depth ++;
+
+  if (depth > MAX_DEPTH) {
+    gen_num();
+    depth --;
+    return;
+  }
+
+  switch (rand() % 3) {
+    case 0: /* terminal: number */
+      gen_num();
+      break;
+    case 1: /* parenthesized sub-expression */
+      buf_pos += sprintf(buf + buf_pos, "(");
+      gen_rand_expr();
+      buf_pos += sprintf(buf + buf_pos, ")");
+      break;
+    default: /* binary operation */
+      gen_rand_expr();
+      gen_rand_op();
+      gen_rand_expr();
+      break;
+  }
+
+  depth --;
 }
 
 int main(int argc, char *argv[]) {
@@ -44,7 +107,10 @@ int main(int argc, char *argv[]) {
   }
   int i;
   for (i = 0; i < loop; i ++) {
+    buf_pos = 0;
+    buf[0] = '\0';
     gen_rand_expr();
+    buf[buf_pos] = '\0';
 
     sprintf(code_buf, code_format, buf);
 
@@ -53,15 +119,18 @@ int main(int argc, char *argv[]) {
     fputs(code_buf, fp);
     fclose(fp);
 
-    int ret = system("gcc /tmp/.code.c -o /tmp/.expr");
+    int ret = system("gcc /tmp/.code.c -o /tmp/.expr 2>/dev/null");
     if (ret != 0) continue;
 
     fp = popen("/tmp/.expr", "r");
     assert(fp != NULL);
 
-    int result;
-    ret = fscanf(fp, "%d", &result);
+    unsigned result;
+    ret = fscanf(fp, "%u", &result);
     pclose(fp);
+
+    /* skip expressions that caused runtime failure (e.g. division by zero) */
+    if (ret != 1) continue;
 
     printf("%u %s\n", result, buf);
   }
