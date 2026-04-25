@@ -61,11 +61,20 @@
         ccache
 
         # RISC-V cross toolchain for abstract-machine bare-metal targets.
-        # nixpkgs provides the compiler as riscv64-unknown-linux-gnu-*,
+        #
+        # We use the *embedded* (newlib / bare-metal) variant because AM
+        # programs run directly on the emulated CPU without an OS.  The
+        # Linux-gnu toolchain (pkgsCross.riscv64) lacks 32‑bit multilib
+        # headers (gnu/stubs-ilp32.h is missing), which breaks riscv32
+        # builds.  The embedded toolchain with newlib avoids glibc’s
+        # multi-arch stubs entirely and supports both rv32 and rv64 out
+        # of the box.
+        #
+        # nixpkgs provides the compiler as riscv64-none-elf-*,
         # while AM's riscv.mk hardcodes CROSS_COMPILE = riscv64-linux-gnu-.
         # We bridge this naming gap in the profile (symlinks in /usr/local/bin).
-        pkgsCross.riscv64.buildPackages.gcc
-        pkgsCross.riscv64.buildPackages.binutils
+        pkgsCross.riscv64-embedded.buildPackages.gcc
+        pkgsCross.riscv64-embedded.buildPackages.binutils
       ];
 
       # ──────────────────────────────────────────────────────────────────
@@ -98,12 +107,13 @@
         # abstract-machine's scripts/isa/riscv.mk hardcodes:
         #   CROSS_COMPILE := riscv64-linux-gnu-
         #
-        # nixpkgs' RISC-V cross-compiler uses the triplet:
-        #   riscv64-unknown-linux-gnu-
+        # nixpkgs' bare-metal RISC-V cross-compiler uses the triplet:
+        #   riscv64-none-elf-
         #
-        # We create symlinks in /usr/local/bin so that both names work.
+        # We create symlinks in /usr/local/bin so that AM's hardcoded
+        # prefix finds the actual toolchain binaries.
         # ------------------------------------------------------------------
-        if command -v riscv64-unknown-linux-gnu-gcc &>/dev/null; then
+        if command -v riscv64-none-elf-gcc &>/dev/null; then
           # Try /usr/local/bin first; fall back to ~/.local/bin if FHS chroot
           # mounts /usr/local read-only.
           if mkdir -p /usr/local/bin 2>/dev/null; then
@@ -117,7 +127,7 @@
             for _cmd in gcc g++ ld ar objdump objcopy readelf; do
               _target="$_bindir/riscv64-linux-gnu-$_cmd"
               if [ ! -e "$_target" ]; then
-                ln -sf "$(command -v riscv64-unknown-linux-gnu-$_cmd)" "$_target" 2>/dev/null || true
+                ln -sf "$(command -v riscv64-none-elf-$_cmd)" "$_target" 2>/dev/null || true
               fi
             done
           fi
