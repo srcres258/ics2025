@@ -54,8 +54,30 @@ void reg_test() {
 }
 
 void isa_reg_display() {
+  for (int i = R_EAX; i <= R_EDI; i ++) {
+    printf("%-4s = " FMT_WORD "%s", regsl[i], reg_l(i), (i % 4 == 3) ? "\n" : "  ");
+  }
+  printf("%-4s = " FMT_WORD "\n", "pc", cpu.pc);
 }
 
 word_t isa_reg_str2val(const char *s, bool *success) {
+  const char *name = s;
+  if (name[0] == '$') {
+    name ++;
+  }
+
+  for (int i = R_EAX; i <= R_EDI; i ++) {
+    if (strcmp(s, regsl[i]) == 0 || strcmp(name, regsl[i]) == 0) {
+      *success = true;
+      return reg_l(i);
+    }
+  }
+
+  if (strcmp(s, "pc") == 0 || strcmp(name, "pc") == 0) {
+    *success = true;
+    return cpu.pc;
+  }
+
+  *success = false;
   return 0;
 }

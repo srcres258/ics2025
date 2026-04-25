@@ -20,4 +20,17 @@
 
 word_t expr(char *e, bool *success);
 
+typedef struct watchpoint {
+  int NO;
+  struct watchpoint *next;
+  char expr_str[32];
+  word_t old_value;
+  bool used;
+} WP;
+
+WP* wp_alloc();
+void wp_free(WP *wp);
+void wp_display();
+WP* wp_find(int NO);
+
 #endif

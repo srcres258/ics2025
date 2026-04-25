@@ -17,6 +17,7 @@
 #include <cpu/cpu.h>
 #include <readline/readline.h>
 #include <readline/history.h>
+#include <memory/paddr.h>
 #include "sdb.h"
 
 static int is_batch_mode = false;
@@ -47,6 +48,23 @@ static int cmd_c(char *args) {
   return 0;
 }
 
+static int cmd_si(char *args) {
+  int n = 1;
+  if (args != NULL) {
+    char *arg = strtok(args, " ");
+    if (arg != NULL) {
+      char *endptr;
+      long val = strtol(arg, &endptr, 10);
+      if (*endptr != '\0' || val < 0) {
+        printf("Usage: si [N]\n");
+        return 0;
+      }
+      n = (int)val;
+    }
+  }
+  cpu_exec(n);
+  return 0;
+}
 
 static int cmd_q(char *args) {
   nemu_state.state = NEMU_QUIT;
@@ -54,6 +72,13 @@ static int cmd_q(char *args) {
 }
 
 static int cmd_help(char *args);
+static int cmd_si(char *args);
+static int cmd_info(char *args);
+static int cmd_p(char *args);
+static int cmd_x(char *args);
+static int cmd_w(char *args);
+static int cmd_d(char *args);
+extern void wp_display();
 
 static struct {
   const char *name;
@@ -62,9 +87,13 @@ static struct {
 } cmd_table [] = {
   { "help", "Display information about all supported commands", cmd_help },
   { "c", "Continue the execution of the program", cmd_c },
+  { "si", "Execute N instructions stepwise", cmd_si },
   { "q", "Exit NEMU", cmd_q },
-
-  /* TODO: Add more commands */
+  { "info", "Print program state: r (registers), w (watchpoints)", cmd_info },
+  { "p", "Evaluate expression and print result", cmd_p },
+  { "x", "Scan memory starting from EXPR", cmd_x },
+  { "w", "Set watchpoint on expression", cmd_w },
+  { "d", "Delete watchpoint N", cmd_d },
 
 };
 
@@ -90,6 +119,163 @@ static int cmd_help(char *args) {
     }
     printf("Unknown command '%s'\n", arg);
   }
+  return 0;
+}
+
+static int cmd_info(char *args) {
+  if (args == NULL) {
+    printf("Usage: info SUBCOMMAND\nSupported: r, w\n");
+    return 0;
+  }
+
+  char *subcmd = strtok(args, " ");
+  if (subcmd == NULL) {
+    printf("Usage: info SUBCOMMAND\nSupported: r, w\n");
+    return 0;
+  }
+
+  if (strcmp(subcmd, "r") == 0) {
+    isa_reg_display();
+  }
+  else if (strcmp(subcmd, "w") == 0) {
+    wp_display();
+  }
+  else {
+    printf("Unknown info subcommand '%s'\n", subcmd);
+  }
+
+  return 0;
+}
+
+static int cmd_p(char *args) {
+  if (args == NULL) {
+    printf("Usage: p EXPR\n");
+    return 0;
+  }
+
+  bool success = true;
+  word_t val = expr(args, &success);
+  if (success) {
+    printf(FMT_WORD "\n", val);
+  } else {
+    printf("Invalid expression: %s\n", args);
+  }
+
+  return 0;
+}
+
+static int cmd_x(char *args) {
+  if (args == NULL) {
+    printf("Usage: x N EXPR\n");
+    return 0;
+  }
+
+  char *n_str = strtok(args, " ");
+  if (n_str == NULL) {
+    printf("Usage: x N EXPR\n");
+    return 0;
+  }
+
+  char *endptr = NULL;
+  long n = strtol(n_str, &endptr, 10);
+  if (*endptr != '\0' || n <= 0) {
+    printf("Usage: x N EXPR\n");
+    return 0;
+  }
+
+  char *expr_str = n_str + strlen(n_str) + 1;
+  while (*expr_str == ' ') {
+    expr_str++;
+  }
+  if (*expr_str == '\0') {
+    printf("Usage: x N EXPR\n");
+    return 0;
+  }
+
+  bool success = true;
+  paddr_t addr = expr(expr_str, &success);
+  if (!success) {
+    printf("Invalid expression\n");
+    return 0;
+  }
+
+  if (n > 64) {
+    n = 64;
+  }
+
+  for (long i = 0; i < n; i++) {
+    paddr_t cur = addr + (paddr_t)(i * 4);
+    if (!in_pmem(cur)) {
+      printf("out of bound at " FMT_PADDR "\n", cur);
+      break;
+    }
+
+    if (i % 4 == 0) {
+      printf(FMT_PADDR ":", cur);
+    }
+
+    word_t data = paddr_read(cur, 4);
+    printf("  " FMT_WORD, data);
+
+    if (i % 4 == 3 || i == n - 1) {
+      printf("\n");
+    }
+  }
+
+  return 0;
+}
+
+static int cmd_w(char *args) {
+  if (args == NULL) {
+    printf("Usage: w EXPR\n");
+    return 0;
+  }
+
+  bool success = true;
+  word_t val = expr(args, &success);
+  if (!success) {
+    printf("Invalid expression\n");
+    return 0;
+  }
+
+  WP *wp = wp_alloc();
+  if (wp == NULL) {
+    printf("Watchpoint pool exhausted (max 32)\n");
+    return 0;
+  }
+
+  strncpy(wp->expr_str, args, sizeof(wp->expr_str) - 1);
+  wp->expr_str[sizeof(wp->expr_str) - 1] = '\0';
+  wp->old_value = val;
+
+  printf("Watchpoint %d: %s = " FMT_WORD "\n", wp->NO, wp->expr_str, wp->old_value);
+  return 0;
+}
+
+static int cmd_d(char *args) {
+  if (args == NULL) {
+    printf("Usage: d N (delete watchpoint N)\n");
+    return 0;
+  }
+
+  char *endptr = NULL;
+  long no = strtol(args, &endptr, 10);
+  while (*endptr == ' ') {
+    endptr++;
+  }
+  if (endptr == args || *endptr != '\0') {
+    printf("Usage: d N (delete watchpoint N)\n");
+    return 0;
+  }
+
+  WP *wp = wp_find((int)no);
+  if (wp == NULL) {
+    printf("No watchpoint %d\n", (int)no);
+    return 0;
+  }
+
+  wp_free(wp);
+  printf("Watchpoint %d deleted\n", (int)no);
   return 0;
 }
 

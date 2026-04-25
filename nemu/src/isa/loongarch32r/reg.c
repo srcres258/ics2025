@@ -24,8 +24,31 @@ const char *regs[] = {
 };
 
 void isa_reg_display() {
+  for (int i = 0; i < 32; i ++) {
+    printf("%-4s = " FMT_WORD "%s", reg_name(i), gpr(i), (i % 4 == 3) ? "\n" : "  ");
+  }
+  printf("%-4s = " FMT_WORD "\n", "pc", cpu.pc);
 }
 
 word_t isa_reg_str2val(const char *s, bool *success) {
+  const char *name = s;
+  if (name[0] == '$') {
+    name ++;
+  }
+
+  for (int i = 0; i < 32; i ++) {
+    const char *reg = reg_name(i);
+    if (strcmp(s, reg) == 0 || strcmp(name, reg) == 0 || (reg[0] == '$' && strcmp(name, reg + 1) == 0)) {
+      *success = true;
+      return gpr(i);
+    }
+  }
+
+  if (strcmp(s, "pc") == 0 || strcmp(name, "pc") == 0) {
+    *success = true;
+    return cpu.pc;
+  }
+
+  *success = false;
   return 0;
 }

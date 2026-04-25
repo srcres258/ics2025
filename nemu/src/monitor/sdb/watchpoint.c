@@ -14,16 +14,10 @@
 ***************************************************************************************/
 
 #include "sdb.h"
+#include <cpu/cpu.h>
+#include <isa.h>
 
 #define NR_WP 32
-
-typedef struct watchpoint {
-  int NO;
-  struct watchpoint *next;
-
-  /* TODO: Add more members if necessary */
-
-} WP;
 
 static WP wp_pool[NR_WP] = {};
 static WP *head = NULL, *free_ = NULL;
@@ -39,5 +33,86 @@ void init_wp_pool() {
   free_ = wp_pool;
 }
 
-/* TODO: Implement the functionality of watchpoint */
+WP* wp_alloc() {
+  if (free_ == NULL) {
+    return NULL;
+  }
 
+  WP *wp = free_;
+  free_ = free_->next;
+
+  wp->used = true;
+  wp->expr_str[0] = '\0';
+  wp->old_value = 0;
+
+  wp->next = head;
+  head = wp;
+
+  return wp;
+}
+
+void wp_free(WP *wp) {
+  if (wp == NULL) {
+    return;
+  }
+
+  WP *prev = NULL;
+  WP *curr = head;
+  while (curr != NULL) {
+    if (curr == wp) {
+      if (prev == NULL) {
+        head = curr->next;
+      } else {
+        prev->next = curr->next;
+      }
+      break;
+    }
+    prev = curr;
+    curr = curr->next;
+  }
+
+  wp->next = free_;
+  wp->used = false;
+  free_ = wp;
+}
+
+void wp_display() {
+  if (head == NULL) {
+    printf("No watchpoints set.\n");
+    return;
+  }
+
+  WP *wp = head;
+  while (wp != NULL) {
+    printf("Watchpoint %d: %s = " FMT_WORD "\n", wp->NO, wp->expr_str, wp->old_value);
+    wp = wp->next;
+  }
+}
+
+WP* wp_find(int NO) {
+  WP *wp = head;
+  while (wp != NULL) {
+    if (wp->NO == NO) {
+      return wp;
+    }
+    wp = wp->next;
+  }
+  return NULL;
+}
+
+void wp_check_all() {
+  WP *wp = head;
+  while (wp != NULL) {
+    bool success = true;
+    word_t new_val = expr(wp->expr_str, &success);
+    if (success) {
+      if (new_val != wp->old_value) {
+        printf("Watchpoint %d: %s old=" FMT_WORD " new=" FMT_WORD "\n",
+            wp->NO, wp->expr_str, wp->old_value, new_val);
+        wp->old_value = new_val;
+        set_nemu_state(NEMU_STOP, cpu.pc, 0);
+      }
+    }
+    wp = wp->next;
+  }
+}
