@@ -101,21 +101,19 @@ NEMU uses a Kconfig-based system (borrowed from Linux). Conditional compilation 
 
 Key config options:
 - **ISA**: x86, mips32, riscv (32/64), loongarch32r → defines `CONFIG_ISA`, `__GUEST_ISA__`, word_t width
-- **RV64 / RVE**: sub-options visible when ISA=riscv (defined in `src/isa/riscv32/Kconfig` — sourced from top-level `Kconfig`)
+- **RV64 / RVE**: sub-options visible when ISA=riscv (defined in `src/isa/riscv32/Kconfig` — sourced from top-level `Kconfig`). The `src/isa/riscv64/Kconfig` is dead code (identical but never sourced).
 - **Engine**: interpreter → `CONFIG_ENGINE`
 - **Target**: native ELF (`CONFIG_TARGET_NATIVE_ELF`, default), shared object (`CONFIG_TARGET_SHARE`), AM (`CONFIG_TARGET_AM`)
-- **CONFIG_DEVICE** → default `n` (defconfigs override to `y`). Off means no keyboard, VGA, timer, serial — no `putch` output.
+- **CONFIG_DEVICE** → menuconfig, default `n` (defconfigs override to `y`). Off means no keyboard, VGA, timer, serial — no `putch` output.
+- **CONFIG_HAS_SERIAL**, **CONFIG_HAS_TIMER**, **CONFIG_HAS_KEYBOARD**, **CONFIG_HAS_VGA**, **CONFIG_HAS_AUDIO**, **CONFIG_HAS_DISK**, **CONFIG_HAS_SDCARD**: individual device toggles. Audio/disk only available when `!TARGET_AM`.
 - **CONFIG_MBASE** / **CONFIG_MSIZE**: physical memory base + size (default: 0x80000000, 128MB)
-- **CONFIG_HAS_SERIAL**, **CONFIG_HAS_TIMER**, **CONFIG_HAS_KEYBOARD**, **CONFIG_HAS_VGA**, **CONFIG_HAS_AUDIO**, **CONFIG_HAS_DISK**, **CONFIG_HAS_SDCARD**: individual device toggles
 - **CONFIG_TRACE** / **CONFIG_ITRACE**: instruction tracing & log output. ITRACE requires capstone (`tools/capstone/repo/`). ITRACE depends on `TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER`.
+- **CONFIG_MTRACE**: memory tracer (logs every memory access). Default n, heavy output.
+- **CONFIG_FTRACE**: function call tracer (logs call/ret). Default n.
+- **CONFIG_IRINGBUF**: instruction ring buffer (default y). Records last 16 instructions; dumped on trap/abort.
 - **CONFIG_DIFFTEST**: differential testing (significant slowdown)
 - **CONFIG_CC_LTO**, **CONFIG_CC_DEBUG**, **CONFIG_CC_ASAN**: compiler options. clang only available for native (not AM) target.
 - **CONFIG_RT_CHECK**: runtime bounds checking on register indices (default y)
-
-### Kconfig sharing between riscv32 and riscv64
-The top-level Kconfig sources only `src/isa/riscv32/Kconfig` (which defines `RV64` and `RVE` options).
-`src/isa/riscv64/Kconfig` exists with identical content but is **not sourced** (dead code).
-Both architectures are controlled by the same Kconfig options — the ISA string is resolved as `"riscv64"` when `ISA_riscv && RV64`.
 
 ### Defconfig presets (5 files)
 | File | Key settings | Purpose |
@@ -148,9 +146,9 @@ src/isa/filelist.mk    # dynamic ISA include path (via $(GUEST_ISA))
 src/utils/filelist.mk  # capstone dependency for disasm
 ```
 
-Add new `.c` files by adding the directory to `DIRS-y` or the file to `SRCS-y` in an existing filelist.mk.
+Add new `.c` files by adding the directory to `DIRS-y` or the file to `SRCS-y` in an existing filelist.mk. The Makefile auto-discovers `.c` files via `find` inside `DIRS-y`.
 
-**Build flags**: `-std=gnu11` (C), `-std=c++17` (C++), `-Wall -Werror` (warnings are fatal).
+**Build flags**: `-std=gnu11` (C, AM builds), `-std=c++17` (C++, AM builds), `-Wall -Werror` (warnings are fatal). Native NEMU builds use the toolchain default C standard.
 
 ## Program structure
 
@@ -173,11 +171,12 @@ main()                          # src/nemu-main.c
 ```
 cpu_exec(n) → execute(n) → exec_once(&s, cpu.pc)
   → s->isa.inst = inst_fetch(&s->snpc, 4)    # in isa_exec_once
-  → decode_exec(s)                            # INSTPAT matching
+  → decode_exec(s)                            # INSTPAT matching (in isa/<isa>/inst.c)
   → cpu.pc = s->dnpc
+  → iringbuf_record (CONFIG_IRINGBUF)         # last 16 insts
   → trace_and_difftest(&s, cpu.pc)            # ITRACE log + diff
   → device_update()                            # IFDEF CONFIG_DEVICE
-  → wp_check_all()                             # watchpoint check
+  → wp_check_all()                             # watchpoint check (sets NEMU_STOP on trigger)
 ```
 
 ### nemu_trap (program termination)
@@ -193,8 +192,6 @@ AM boot sequence: `start.S → _trm_init() → main(mainargs) → halt(code) →
 `inst.c` (instruction decode), `init.c`, `reg.c` (display/lookup), `logo.c`, `system/` (intr, mmu), `difftest/`, `include/isa-def.h`, `local-include/reg.h`, `Kconfig`.
 
 The riscv64 directory is the primary development target.
-
-**riscv64 difftest is a stub** — `src/isa/riscv64/difftest/dut.c` has `isa_difftest_checkregs() { return false; }` (no actual diff checking).
 
 ## Code conventions
 
@@ -236,7 +233,7 @@ TODO();                  // panic("please implement me") — canonical marker
 - `paddr_t` = `MUXDEF(PMEM64, uint64_t, uint32_t)` where PMEM64 = `CONFIG_MBASE + CONFIG_MSIZE > 0x100000000ul`
 - `FMT_WORD` / `FMT_PADDR` — printf format strings (hex with width)
 - `CPU_state` and `ISADecodeInfo` are typedef'd via `concat(__GUEST_ISA__, _*)`
-- `R(0)` (x0/$zero) is reset to `0` after **every** instruction in decode_exec
+- `R(0)` (x0/$zero) is reset to `0` after **every** instruction in decode_exec (riscv32, riscv64, mips32, loongarch32r all do this)
 
 ### Two build paths
 ```c
@@ -304,20 +301,22 @@ When NEMU is built with `CONFIG_TARGET_AM`, the `nemu/Makefile` includes `$(AM_H
 *               # ignore all files without extensions
 !*/             # except directories (so they can be entered)
 !/nemu/*        # track NEMU source
-!/nexus-am/*    # stale entry (was the old name of abstract-machine)
+!/nexus-am/*    # stale entry (was the old name of abstract-machine, no-op now)
 !/nanos-lite/*  # track nanos-lite when cloned
 !/navy-apps/*   # track navy-apps when cloned
 !Makefile
 !README.md
 !.gitignore
 !init.sh
-!/fceux-am      # explicitly git-ignored
-!/am-kernels    # explicitly git-ignored
+/fceux-am       # explicitly git-ignored
 !flake.nix
 !flake.lock
 !AGENTS.md
+/am-kernels     # explicitly git-ignored
 ```
 **Key point**: `abstract-machine/` directory IS traversable (via `!*/`), but its **contents are NOT tracked** (no `!/abstract-machine/*` rule). Changes in `abstract-machine/` won't appear in git status. This is intentional — it's a separate repository cloned by `init.sh`.
+
+There is no `init.sh` snapshot for `abstract-machine/` in git history — the directory may already exist from a prior clone.
 
 ### init.sh branches
 | Repo | Branch |
@@ -338,7 +337,7 @@ The root `Makefile`'s `git_commit` function body is entirely commented out. `STU
 
 - **batch mode** (`--batch`) auto-runs `c` (continue) on startup
 - **`x N EXPR`** capped at 64 words max
-- **Watchpoints**: pool of 32 entries max, managed in `watchpoint.c`. Triggered after every instruction via `wp_check_all()` in `cpu-exec.c`.
+- **Watchpoints**: pool of 32 entries max, managed in `watchpoint.c`. Triggered after every instruction via `wp_check_all()` in `cpu-exec.c`. On trigger, `set_nemu_state(NEMU_STOP, ...)` pauses execution.
 - **Expression evaluator** (`expr.c`): recursive descent with POSIX regex tokenization. Supports dec/hex numbers, registers (`$name`), dereference (`*`), bitwise/logical/comparison ops. Register names from tokenizer include the `$` prefix in `tokens[].str`. `isa_reg_str2val` handles both `"$a0"` and `"a0"` (and `"pc"`).
 
 ## Differential testing
@@ -361,7 +360,8 @@ The `tools/difftest.mk` is included by `scripts/native.mk` and sets up `DIFF_REF
 - `abstract-machine/` files are NOT tracked by the root git repo (no `!/abstract-machine/*` in `.gitignore`).
 - The gen-expr test file format: `expected_result_spaceseparated expression`. NEMU's `main()` strips `u` suffixes from numbers before calling `expr()`.
 - `TODO()` macro (which panics) is defined in `debug.h` but never called. Search for `/* TODO: */` comments to find remaining PA exercises.
-- `riscv64` difftest ignores all register mismatches — `isa_difftest_checkregs()` returns `false`. Not a bug, just unimplemented.
 - clang is only selectable for native (non-AM) target (`CC_CLANG depends on !TARGET_AM`).
 - `CONFIG_ITRACE` depends on `TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER`.
 - The `vga_update_screen()` function in `src/device/vga.c` contains a TODO — the sync register is never checked.
+- `CONFIG_IRINGBUF` is enabled by default. When the guest traps or aborts, the last 16 instructions are dumped to the screen. This is the primary debugging aid for crashes.
+- After each instruction, `R(0)` ($zero) is reset to `0` at the end of `decode_exec()`. Any write to x0 during decode is effectively discarded by this reset.
