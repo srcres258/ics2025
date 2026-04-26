@@ -16,6 +16,7 @@
 #include <cpu/cpu.h>
 #include <cpu/decode.h>
 #include <cpu/difftest.h>
+#include <ftrace.h>
 #include <locale.h>
 
 /* The assembly code of instructions executed is only output to the screen
@@ -119,6 +120,7 @@ static void execute(uint64_t n) {
     exec_once(&s, cpu.pc);
     IFDEF(CONFIG_IRINGBUF, iringbuf_record(s.pc, s.isa.inst));
     g_nr_guest_inst ++;
+    IFDEF(CONFIG_FTRACE, ftrace_check(s.pc, cpu.pc, s.isa.inst));
     trace_and_difftest(&s, cpu.pc);
     IFDEF(CONFIG_DEVICE, device_update());
     wp_check_all();
