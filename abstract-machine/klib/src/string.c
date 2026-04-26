@@ -18,8 +18,11 @@ char *strcpy(char *dst, const char *src) {
 
 char *strncpy(char *dst, const char *src, size_t n) {
   char *p = dst;
-  while (n > 0 && (*p++ = *src++)) n--;
-  if (n > 0) *p = '\0';
+  while (n > 0) {
+    if ((*p = *src) != '\0') src++;
+    p++;
+    n--;
+  }
   return dst;
 }
 
