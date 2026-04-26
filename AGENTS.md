@@ -56,7 +56,7 @@ make -C nemu run IMG=<path-to-elf>    # or directly:
 The binary is `build/$(GUEST_ISA)-nemu-$(ENGINE)` — e.g. `build/riscv64-nemu-interpreter`.
 
 **Key cli args** (`ARGS` env): `--log=<file>`, `--diff=<ref.so>`, `--batch`, `--port=<port>` (default 1234).
-`--test=<file>` runs the expression evaluator test harness (`tools/gen-expr/build/gen-expr`).
+`--test=<file>` runs the expression evaluator test harness (see § Expression test harness below).
 
 ### NEMU build targets
 | Target | What it does |
@@ -106,10 +106,12 @@ Key config options:
 - **Target**: native ELF (`CONFIG_TARGET_NATIVE_ELF`, default), shared object (`CONFIG_TARGET_SHARE`), AM (`CONFIG_TARGET_AM`)
 - **CONFIG_DEVICE** → menuconfig, default `n` (defconfigs override to `y`). Off means no keyboard, VGA, timer, serial — no `putch` output.
 - **CONFIG_HAS_SERIAL**, **CONFIG_HAS_TIMER**, **CONFIG_HAS_KEYBOARD**, **CONFIG_HAS_VGA**, **CONFIG_HAS_AUDIO**, **CONFIG_HAS_DISK**, **CONFIG_HAS_SDCARD**: individual device toggles. Audio/disk only available when `!TARGET_AM`.
-- **CONFIG_MBASE** / **CONFIG_MSIZE**: physical memory base + size (default: 0x80000000, 128MB)
+- **CONFIG_MBASE** / **CONFIG_MSIZE**: physical memory base + size. Kconfig defaults: `MBASE=0x80000000` (0x0 for x86), `MSIZE=0x8000000` (128MB). The `riscv64-nemu_defconfig` overrides `MSIZE` to `0x2000000` (32MB).
+- **CONFIG_MEM_RANDOM**: default `y` in system mode. Fills physical memory with random values on init — helps detect uninitialized-memory bugs.
 - **CONFIG_TRACE** / **CONFIG_ITRACE**: instruction tracing & log output. ITRACE requires capstone (`tools/capstone/repo/`). ITRACE depends on `TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER`.
 - **CONFIG_MTRACE**: memory tracer (logs every memory access). Default n, heavy output.
-- **CONFIG_FTRACE**: function call tracer (logs call/ret). Default n.
+- **CONFIG_FTRACE**: function call tracer (logs call/ret). Default n, depends on `TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER`. Blacklists `src/utils/ftrace.c` when off.
+- **CONFIG_DTRACE**: device tracer (logs device MMIO/PMIO accesses). Default n. Blacklists `src/utils/dtrace.c` when off.
 - **CONFIG_IRINGBUF**: instruction ring buffer (default y). Records last 16 instructions; dumped on trap/abort.
 - **CONFIG_DIFFTEST**: differential testing (significant slowdown)
 - **CONFIG_CC_LTO**, **CONFIG_CC_DEBUG**, **CONFIG_CC_ASAN**: compiler options. clang only available for native (not AM) target.
@@ -118,7 +120,7 @@ Key config options:
 ### Defconfig presets (5 files)
 | File | Key settings | Purpose |
 |---|---|---|
-| `riscv64-nemu_defconfig` | `CONFIG_RV64=y`, **`CONFIG_ITRACE` disabled** | SDB dev (default TARGET_NATIVE_ELF from Kconfig) |
+| `riscv64-nemu_defconfig` | `CONFIG_RV64=y`, `MSIZE=0x2000000`, **`CONFIG_ITRACE` disabled** | SDB dev (default TARGET_NATIVE_ELF from Kconfig) |
 | `riscv64-am_defconfig` | `CONFIG_RV64=y`, `CONFIG_TARGET_AM=y`, **`CONFIG_TRACE` disabled** | AM target |
 | `riscv32-nemu_defconfig` | `CONFIG_TARGET_NATIVE_ELF=y` (default), **`CONFIG_ITRACE` disabled** | 32-bit SDB dev |
 | `riscv32-am_defconfig` | `CONFIG_TARGET_AM=y`, **`CONFIG_TRACE` disabled** | 32-bit AM target |
@@ -215,7 +217,7 @@ panic("...");            // unconditional Assert(0, ...)
 TODO();                  // panic("please implement me") — canonical marker
 ```
 
-**Note**: No `TODO()` calls exist in the current source. The unimplemented PA exercises are marked by `/* TODO: */` comments (in vga.c, expr.c, intr.c files for various ISAs, etc.). Search for `TODO:` to find them.
+**Note**: No `TODO()` calls exist in the current source. The unimplemented PA exercises are marked by `/* TODO: */` comments (in `expr.c` and ISA `system/intr.c` files). Search for `TODO:` to find them.
 
 ### Preprocessor metaprogramming (`include/macro.h`)
 - `MUXDEF(macro, X, Y)` — X if macro defined, Y otherwise
@@ -308,15 +310,16 @@ When NEMU is built with `CONFIG_TARGET_AM`, the `nemu/Makefile` includes `$(AM_H
 !README.md
 !.gitignore
 !init.sh
-/fceux-am       # explicitly git-ignored
+/fceux-am       # explicitly git-ignored (kept as independent git repo)
 !flake.nix
 !flake.lock
 !AGENTS.md
-/am-kernels     # explicitly git-ignored
+/am-kernels     # explicitly git-ignored (kept as independent git repo)
 ```
-**Key point**: `abstract-machine/` directory IS traversable (via `!*/`), but its **contents are NOT tracked** (no `!/abstract-machine/*` rule). Changes in `abstract-machine/` won't appear in git status. This is intentional — it's a separate repository cloned by `init.sh`.
 
-There is no `init.sh` snapshot for `abstract-machine/` in git history — the directory may already exist from a prior clone.
+**How subprojects get tracked**: `init.sh` clones each subproject, then for `trace=true` repos (nemu, abstract-machine, nanos-lite, navy-apps) it **removes the `.git/` directory** and force-adds all files with `git add -A`. This is how `abstract-machine/`'s ~144 files are tracked despite no `!/abstract-machine/*` whitelist rule. The `.gitignore` whitelist rules are not the sole mechanism.
+
+**Untracked repos**: `fceux-am/` and `am-kernels/` are cloned with `trace=false` — they **retain their own `.git/` directories** and are git-ignored (via `/fceux-am` and `/am-kernels` in `.gitignore`). They are independent repos, not tracked by the root repo.
 
 ### init.sh branches
 | Repo | Branch |
@@ -340,6 +343,27 @@ The root `Makefile`'s `git_commit` function body is entirely commented out. `STU
 - **Watchpoints**: pool of 32 entries max, managed in `watchpoint.c`. Triggered after every instruction via `wp_check_all()` in `cpu-exec.c`. On trigger, `set_nemu_state(NEMU_STOP, ...)` pauses execution.
 - **Expression evaluator** (`expr.c`): recursive descent with POSIX regex tokenization. Supports dec/hex numbers, registers (`$name`), dereference (`*`), bitwise/logical/comparison ops. Register names from tokenizer include the `$` prefix in `tokens[].str`. `isa_reg_str2val` handles both `"$a0"` and `"a0"` (and `"pc"`).
 
+## Expression test harness
+
+When NEMU is invoked with `--test=<file>`, it runs `run_expr_test()` in `src/nemu-main.c` instead of starting the engine. The test file format is one expression per line:
+
+```
+expected_result expression
+```
+
+Where `expected_result` (unsigned decimal) and `expression` are separated by a space. For example:
+```
+42 6 * 7
+15 0xf
+```
+
+Generated test files may have `u` suffixes on numbers (e.g. `42u * 7u`). `strip_u_suffix()` removes these before passing to `expr()`. Use `tools/gen-expr/build/gen-expr` to generate test cases.
+
+To run the expression tests:
+```bash
+./nemu/build/riscv64-nemu-interpreter --test=tools/gen-expr/build/input
+```
+
 ## Differential testing
 Enabled via `CONFIG_DIFFTEST`. NEMU compares register state against a reference (QEMU/Spike/KVM) after each instruction. Significant slowdown. Reference builds:
 - `tools/qemu-diff/` — builds `$(GUEST_ISA)-qemu-so` shared object
@@ -352,16 +376,14 @@ The `tools/difftest.mk` is included by `scripts/native.mk` and sets up `DIFF_REF
 - After `make menuconfig`, always `make clean` before rebuild if objects exist. Stale `.o` files use old config.
 - `result-1-dev/` and `result-dev/` cause symlink loops — exclude from file searches (glob/grep will error).
 - `CONFIG_DEVICE` default is `n` (off). Without it, no `putch` output. Defconfigs override to `y`.
+- `CONFIG_MEM_RANDOM` is `y` by default in system mode — memory is filled with random data. Important when debugging: uninitialized memory reads will yield random values, not zeros.
 - `CONFIG_RT_CHECK` enables runtime checks on register indices. Disable for performance after debugging.
 - The ISA `CONFIG_ISA` value is set from the Kconfig choice, but the effective build ISA also depends on `CONFIG_RV64` for riscv (`"riscv32"` vs `"riscv64"`).
 - sdl2-config must be on PATH for NEMU native builds with `CONFIG_DEVICE`. In the Nix FHS, this is handled by the `--symlink` bwrap arg.
 - `ITRACE` requires capstone (`tools/capstone/repo/libcapstone.so.5`). Built on first compile; `make clean-all` removes it.
-- When adding a new file, it must be in a directory listed in `DIRS-y` (or be a `SRCS-y` entry). The Makefile auto-discovers `.c` files via `find`.
-- `abstract-machine/` files are NOT tracked by the root git repo (no `!/abstract-machine/*` in `.gitignore`).
-- The gen-expr test file format: `expected_result_spaceseparated expression`. NEMU's `main()` strips `u` suffixes from numbers before calling `expr()`.
-- `TODO()` macro (which panics) is defined in `debug.h` but never called. Search for `/* TODO: */` comments to find remaining PA exercises.
+- When adding a new file, it must be in a directory listed in `DIRS-y` (or be a `SRCS-y` entry). The Makefile auto-discovers `.c` files via `find`. Also add to the appropriate `filelist.mk`.
+- `TODO()` macro (which panics) is defined in `debug.h` but never called. Search for `/* TODO: */` comments to find remaining PA exercises (mainly in `expr.c` and ISA `system/intr.c` files).
 - clang is only selectable for native (non-AM) target (`CC_CLANG depends on !TARGET_AM`).
 - `CONFIG_ITRACE` depends on `TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER`.
-- The `vga_update_screen()` function in `src/device/vga.c` contains a TODO — the sync register is never checked.
 - `CONFIG_IRINGBUF` is enabled by default. When the guest traps or aborts, the last 16 instructions are dumped to the screen. This is the primary debugging aid for crashes.
 - After each instruction, `R(0)` ($zero) is reset to `0` at the end of `decode_exec()`. Any write to x0 during decode is effectively discarded by this reset.
