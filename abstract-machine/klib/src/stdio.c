@@ -5,10 +5,6 @@
 
 #if !defined(__ISA_NATIVE__) || defined(__NATIVE_USE_KLIB__)
 
-int printf(const char *fmt, ...) {
-  panic("Not implemented");
-}
-
 static int vsnprintf_impl(char *out, size_t n, const char *fmt, va_list ap) {
   char *p = out;
   size_t count = 0;
@@ -87,6 +83,40 @@ static int vsnprintf_impl(char *out, size_t n, const char *fmt, va_list ap) {
   if (out && count < n) *p = '\0';
   else if (out && n > 0) out[n-1] = '\0';
   return count;
+}
+
+int printf(const char *fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+
+  va_list ap_size;
+  va_copy(ap_size, ap);
+  int ret = vsnprintf_impl(NULL, (size_t)-1, fmt, ap_size);
+  va_end(ap_size);
+
+  if (ret > 0) {
+    char stack_buf[256];
+    char *buf = stack_buf;
+    int heap_used = 0;
+
+    if ((size_t)ret >= sizeof(stack_buf)) {
+      buf = (char *)malloc(ret + 1);
+      if (buf == NULL) {
+        va_end(ap);
+        return -1;
+      }
+      heap_used = 1;
+    }
+
+    vsnprintf_impl(buf, ret + 1, fmt, ap);
+
+    for (int i = 0; i < ret; i++) putch(buf[i]);
+
+    if (heap_used) free(buf);
+  }
+
+  va_end(ap);
+  return ret;
 }
 
 int vsprintf(char *out, const char *fmt, va_list ap) {
