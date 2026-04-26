@@ -18,7 +18,16 @@
 #include "../local-include/reg.h"
 
 bool isa_difftest_checkregs(CPU_state *ref_r, vaddr_t pc) {
-  return false;
+  int reg_num = MUXDEF(CONFIG_RVE, 16, 32);
+  for (int i = 0; i < reg_num; i++) {
+    if (!difftest_check_reg(reg_name(i), pc, ref_r->gpr[i], gpr(i))) {
+      return false;
+    }
+  }
+  if (!difftest_check_reg("pc", pc, ref_r->pc, cpu.pc)) {
+    return false;
+  }
+  return true;
 }
 
 void isa_difftest_attach() {

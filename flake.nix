@@ -46,10 +46,12 @@
         # Build system tools
         #   - flex / bison: kconfig lexer & parser generation
         #   - pkg-config: library discovery
+        #   - dtc: device-tree-compiler (spike-diff, device tree support)
         flex
         bison
         pkg-config
         python3
+        dtc
 
         # Utilities
         curl
