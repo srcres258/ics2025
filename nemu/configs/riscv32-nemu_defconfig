@@ -5,7 +5,7 @@ CONFIG_HAS_SERIAL=y
 CONFIG_HAS_TIMER=y
 # CONFIG_HAS_KEYBOARD is not set
 # CONFIG_HAS_VGA is not set
-# CONFIG_HAS_AUDIO is not set
+CONFIG_HAS_AUDIO=y
 # CONFIG_HAS_DISK is not set
 # CONFIG_HAS_SDCARD is not set
 # CONFIG_ITRACE is not set
