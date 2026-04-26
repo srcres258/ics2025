@@ -176,6 +176,24 @@ config MTRACE_COND
     addr, len, and the access type (is_write). For example:
       "cpu.pc > 0x80001000 && addr >= 0xa0000000"
 
+config DTRACE
+  depends on TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER && DEVICE
+  bool "Enable device tracer (dtrace)"
+  default n
+  help
+    Log every device access (MMIO/PMIO read/write) to the trace file,
+    including the device name, address, data, and access length.
+
+config DTRACE_COND
+  depends on DTRACE
+  string "Only trace device accesses when the condition is true"
+  default "true"
+  help
+    A C expression that evaluates to true/false. When false, device
+    trace output is suppressed. You can refer to variables like cpu.pc
+    and map->name (the device map being accessed). For example:
+      "cpu.pc > 0x80001000 && strcmp(map->name, \"serial\") == 0"
+
 config IRINGBUF
   bool "Enable instruction ring buffer (iringbuf)"
   default y
