@@ -8,11 +8,13 @@
 #endif
 
 struct Context {
-  uintptr_t gpr[NR_REGS];
+  union {
+    void *pdir;              // address space info, shares storage with gpr[0] (x0)
+    uintptr_t gpr[NR_REGS];
+  };
   uintptr_t mcause;
   uintptr_t mstatus;
   uintptr_t mepc;
-  void *pdir;
 };
 
 #ifdef __riscv_e
