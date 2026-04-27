@@ -224,7 +224,7 @@ TODO();                  // panic("please implement me") — canonical marker
 
 | File | TODO summary | Status |
 |---|---|---|
-| `monitor/sdb/expr.c` | Token type/rule extensions (lines 30, 39) | Partially complete — expression evaluator already supports most operators |
+| `monitor/sdb/expr.c` | Token type extensions (line 30), operator rules (line 39), token recording (line 119) | Partially complete — expression evaluator already supports most operators |
 | `isa/x86/system/intr.c` | Interrupt/exception trigger + IDT indexing | Unimplemented |
 | `isa/mips32/system/intr.c` | Interrupt/exception trigger + vector return | Unimplemented |
 | `isa/loongarch32r/system/intr.c` | Interrupt/exception trigger + vector return | Unimplemented |
