@@ -179,7 +179,7 @@ $(CLEAN_ALL):
 
 ### Build fsimg and ramdisk for Nanos-lite
 APPS =
-TESTS = dummy hello
+TESTS = hello
 
 fsimg: $(addprefix apps/, $(APPS)) $(addprefix tests/, $(TESTS))
 	-for t in $^; do $(MAKE) -s -C $(NAVY_HOME)/$$t install; done
@@ -187,7 +187,7 @@ fsimg: $(addprefix apps/, $(APPS)) $(addprefix tests/, $(TESTS))
 RAMDISK = build/ramdisk.img
 RAMDISK_H = build/ramdisk.h
 $(RAMDISK): fsimg
-	$(eval FSIMG_FILES := $(shell find -L ./fsimg -type f))
+	$(eval FSIMG_FILES := $(shell find -L ./fsimg/bin -type f; find -L ./fsimg -type f -not -path './fsimg/bin/*'))
 	@mkdir -p $(@D)
 	@cat $(FSIMG_FILES) > $@
 	@truncate -s \%512 $@
