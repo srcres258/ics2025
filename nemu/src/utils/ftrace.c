@@ -5,7 +5,8 @@
 
 #ifdef CONFIG_FTRACE
 
-#define MAX_SYMBOLS 1024
+#define MAX_ELF_FILES 8
+#define MAX_SYMBOLS 4096
 #define MAX_CALL_DEPTH 256
 
 typedef struct {
@@ -17,8 +18,8 @@ typedef struct {
 static FuncSymbol funcs[MAX_SYMBOLS];
 static int func_cnt = 0;
 
-static char *strtab_buf = NULL;
-static size_t strtab_size = 0;
+static char *strtab_bufs[MAX_ELF_FILES];
+static int strtab_buf_cnt = 0;
 
 static vaddr_t call_stack[MAX_CALL_DEPTH];
 static int call_depth = 0;
@@ -123,12 +124,16 @@ void init_ftrace(const char *elf_file) {
       /* .strtab section is linked via sh_link */
       int strtab_idx = shdr[i].sh_link;
       if (strtab_idx < shnum) {
-        strtab_size = shdr[strtab_idx].sh_size;
-        strtab_buf = (char *)malloc(strtab_size);
-        if (strtab_buf != NULL) {
+        size_t strtab_sz = shdr[strtab_idx].sh_size;
+        char *new_strtab = (char *)malloc(strtab_sz);
+        if (new_strtab != NULL) {
           fseek(fp, shdr[strtab_idx].sh_offset, SEEK_SET);
-          fread(strtab_buf, strtab_size, 1, fp);
-          sym_strtab = strtab_buf;
+          fread(new_strtab, strtab_sz, 1, fp);
+          sym_strtab = new_strtab;
+          /* Keep the strtab buffer alive (symbols' name pointers reference it) */
+          if (strtab_buf_cnt < MAX_ELF_FILES) {
+            strtab_bufs[strtab_buf_cnt++] = new_strtab;
+          }
         }
       }
       break;
@@ -136,31 +141,33 @@ void init_ftrace(const char *elf_file) {
   }
 
   if (symtab == NULL || sym_strtab == NULL) {
-    Log("ftrace: no symbol table found");
+    Log("ftrace: no symbol table found in '%s'", elf_file);
     free(symtab);
-    free(strtab_buf);
+    if (sym_strtab != NULL) free(sym_strtab);
     free(shdr);
     fclose(fp);
     return;
   }
 
-  /* Collect FUNC symbols */
-  func_cnt = 0;
-  for (int i = 0; i < symtab_cnt && func_cnt < MAX_SYMBOLS; i++) {
+  /* Collect FUNC symbols and append to the global list */
+  int prev_cnt = func_cnt;
+  int added = 0;
+  for (int i = 0; i < symtab_cnt && prev_cnt + added < MAX_SYMBOLS; i++) {
     if (ELF32_ST_TYPE(symtab[i].st_info) == STT_FUNC &&
         symtab[i].st_value != 0 &&
         symtab[i].st_size != 0) {
-      funcs[func_cnt].addr = symtab[i].st_value;
-      funcs[func_cnt].size = symtab[i].st_size;
-      funcs[func_cnt].name = sym_strtab + symtab[i].st_name;
-      func_cnt++;
+      funcs[prev_cnt + added].addr = symtab[i].st_value;
+      funcs[prev_cnt + added].size = symtab[i].st_size;
+      funcs[prev_cnt + added].name = sym_strtab + symtab[i].st_name;
+      added++;
     }
   }
+  func_cnt = prev_cnt + added;
 
-  /* Sort by address for binary search */
+  /* Sort merged table by address for binary search */
   qsort(funcs, func_cnt, sizeof(FuncSymbol), func_cmp);
 
-  Log("ftrace: loaded %d function symbols from '%s'", func_cnt, elf_file);
+  Log("ftrace: loaded %d function symbols from '%s' (total: %d)", added, elf_file, func_cnt);
 
   free(symtab);
   free(shdr);
