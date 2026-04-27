@@ -78,6 +78,8 @@ make ARCH=riscv64-nemu insert-arg         # embeds mainargs into .bin
 
 Valid ARCH values include: `riscv32-nemu`, `riscv64-nemu`, `mips32-nemu`, `x86_64-qemu`, `x86-nemu`, `x86-qemu`, `native`, `spike`, `loongarch32r-nemu`, `minirv-nemu`, `minirv-npc`, `riscv32e-nemu`, `riscv32e-npc`, `minirv-logisim`.
 The ARCH is parsed into `ISA` (first component) and `PLATFORM` (second component), e.g. `riscv64-nemu` → ISA=riscv64, PLATFORM=nemu.
+**ARCH** is validated only against root `scripts/*.mk` — files under `scripts/isa/` or `scripts/platform/` are not valid values.
+Special cases: `native` and `spike` don't follow the ISA+platform pattern; `x86-nemu` overrides `_pmem_start`/`_entry_offset`.
 
 ### NixOS (FHS devshell)
 ```bash
@@ -118,15 +120,16 @@ Key config options:
 - **CONFIG_RT_CHECK**: runtime bounds checking on register indices (default y)
 
 ### Defconfig presets (5 files)
+
+All 5 presets explicitly set `CONFIG_DEVICE=y`. The `CONFIG_TARGET_AM` build path blacklists `src/monitor/sdb/` from compilation (see `src/filelist.mk`).
+
 | File | Key settings | Purpose |
 |---|---|---|
 | `riscv64-nemu_defconfig` | `CONFIG_RV64=y`, `MSIZE=0x2000000`, **`CONFIG_ITRACE` disabled** | SDB dev (default TARGET_NATIVE_ELF from Kconfig) |
 | `riscv64-am_defconfig` | `CONFIG_RV64=y`, `CONFIG_TARGET_AM=y`, **`CONFIG_TRACE` disabled** | AM target |
-| `riscv32-nemu_defconfig` | `CONFIG_TARGET_NATIVE_ELF=y` (default), **`CONFIG_ITRACE` disabled** | 32-bit SDB dev |
+| `riscv32-nemu_defconfig` | `CONFIG_TARGET_NATIVE_ELF=y`, `TRACE=y`, `FTRACE=y`, `ETRACE=y`, **`ITRACE` and `DIFFTEST` disabled**, device sub-options: SERIAL/TIMER/AUDIO enabled, KEYBOARD/VGA/DISK/SDCARD disabled | 32-bit SDB dev |
 | `riscv32-am_defconfig` | `CONFIG_TARGET_AM=y`, **`CONFIG_TRACE` disabled** | 32-bit AM target |
-| `mips32-am_defconfig` | `CONFIG_ISA_mips32=y`, `CONFIG_TARGET_AM=y`, **`CONFIG_TRACE` disabled** | MIPS AM target |
-
-The `CONFIG_TARGET_AM` build path blacklists `src/monitor/sdb/` from compilation (see `src/filelist.mk`).
+| `mips32-am_defconfig` | `CONFIG_ISA_mips32=y`, `CONFIG_TARGET_AM=y`, `MSIZE=0x2000000`, **`CONFIG_TRACE` disabled** | MIPS AM target |
 
 ## Dynamic source resolution
 
@@ -217,7 +220,17 @@ panic("...");            // unconditional Assert(0, ...)
 TODO();                  // panic("please implement me") — canonical marker
 ```
 
-**Note**: No `TODO()` calls exist in the current source. The unimplemented PA exercises are marked by `/* TODO: */` comments (in `expr.c` and ISA `system/intr.c` files). Search for `TODO:` to find them.
+**Note**: No `TODO()` calls exist in the current source. Unimplemented PA exercises are marked by `/* TODO: */` comments. Current gaps:
+
+| File | TODO summary | Status |
+|---|---|---|
+| `monitor/sdb/expr.c` | Token type/rule extensions (lines 30, 39) | Partially complete — expression evaluator already supports most operators |
+| `isa/x86/system/intr.c` | Interrupt/exception trigger + IDT indexing | Unimplemented |
+| `isa/mips32/system/intr.c` | Interrupt/exception trigger + vector return | Unimplemented |
+| `isa/loongarch32r/system/intr.c` | Interrupt/exception trigger + vector return | Unimplemented |
+| `isa/x86/include/isa-def.h` | CPU_state register reorganization with union | Unimplemented |
+
+**RISCV intr.c files (riscv32, riscv64) are already fully implemented** — no TODOs remain. Search for `TODO:` to find the rest.
 
 ### Preprocessor metaprogramming (`include/macro.h`)
 - `MUXDEF(macro, X, Y)` — X if macro defined, Y otherwise
@@ -382,8 +395,15 @@ The `tools/difftest.mk` is included by `scripts/native.mk` and sets up `DIFF_REF
 - sdl2-config must be on PATH for NEMU native builds with `CONFIG_DEVICE`. In the Nix FHS, this is handled by the `--symlink` bwrap arg.
 - `ITRACE` requires capstone (`tools/capstone/repo/libcapstone.so.5`). Built on first compile; `make clean-all` removes it.
 - When adding a new file, it must be in a directory listed in `DIRS-y` (or be a `SRCS-y` entry). The Makefile auto-discovers `.c` files via `find`. Also add to the appropriate `filelist.mk`.
-- `TODO()` macro (which panics) is defined in `debug.h` but never called. Search for `/* TODO: */` comments to find remaining PA exercises (mainly in `expr.c` and ISA `system/intr.c` files).
+- `TODO()` macro (which panics) is defined in `debug.h` but never called. Search for `/* TODO: */` comments to find remaining PA exercises (see table in § Debugging macros above).
 - clang is only selectable for native (non-AM) target (`CC_CLANG depends on !TARGET_AM`).
 - `CONFIG_ITRACE` depends on `TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER`.
 - `CONFIG_IRINGBUF` is enabled by default. When the guest traps or aborts, the last 16 instructions are dumped to the screen. This is the primary debugging aid for crashes.
 - After each instruction, `R(0)` ($zero) is reset to `0` at the end of `decode_exec()`. Any write to x0 during decode is effectively discarded by this reset.
+- **Build warnings are fatal**: `build.mk` hardcodes `-Wall -Werror`. Any warning breaks the build.
+- **Batch mode**: use `BATCH=y` (not `BATCH=1`) to auto-run `c` on startup when using `make -C nemu run IMG=...`.
+- **SHARE builds**: `SHARE=1` builds NEMU as a shared object (`*-so`) with `-fPIC`. Used for difftest reference.
+- **NEMU has no arch-specific scripts**: `nemu/scripts/` only has `build.mk`, `config.mk`, `native.mk`. Architecture-specific compile/link logic comes from the ISA source directory (`src/isa/<isa>/`) and the `GUEST_ISA` variable — not from a `riscv64-nemu.mk` in nemu/scripts.
+- **AM ARCH is validated against root `scripts/*.mk` only**: files under `scripts/isa/` or `scripts/platform/` are not valid `ARCH` values.
+- **AM `make` defaults to `image` target** if no goal is given. `run` depends on `insert-arg` → `image`.
+- **`--test=<file>` mode**: handled in `src/nemu-main.c`, not in Makefile. Only works on native builds, exits before `engine_start()`.
