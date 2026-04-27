@@ -18,6 +18,7 @@
 #include <cpu/ifetch.h>
 #include <cpu/decode.h>
 #include <isa.h>
+#include <etrace.h>
 
 #define R(i) gpr(i)
 #define Mr vaddr_read
@@ -224,7 +225,7 @@ static int decode_exec(Decode *s) {
   });
 
   // --- MRET ---
-  INSTPAT("0011000 00010 00000 000 00000 11100 11", mret   , N, s->dnpc = cpu.mepc);
+  INSTPAT("0011000 00010 00000 000 00000 11100 11", mret   , N, { s->dnpc = cpu.mepc; IFDEF(CONFIG_ETRACE, etrace_ret(s->pc)); });
 
   // --- FENCE / FENCE.I (treated as no-ops) ---
   INSTPAT("???? ???? ???? 00000 000 00000 00011 11", fence  , N, );

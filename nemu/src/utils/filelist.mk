@@ -26,3 +26,7 @@ endif
 ifndef CONFIG_FTRACE
 SRCS-BLACKLIST-y += src/utils/ftrace.c
 endif
+
+ifndef CONFIG_ETRACE
+SRCS-BLACKLIST-y += src/utils/etrace.c
+endif

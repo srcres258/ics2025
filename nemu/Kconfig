@@ -194,6 +194,14 @@ config DTRACE_COND
     and map->name (the device map being accessed). For example:
       "cpu.pc > 0x80001000 && strcmp(map->name, \"serial\") == 0"
 
+config ETRACE
+  depends on TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER
+  bool "Enable exception tracer (etrace)"
+  default n
+  help
+    Log exception/trap events (ecall, mret, and interrupt) to the trace file,
+    including the exception number, current PC, mepc, mcause, and mtvec.
+
 config IRINGBUF
   bool "Enable instruction ring buffer (iringbuf)"
   default y

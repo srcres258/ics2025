@@ -14,10 +14,14 @@
 ***************************************************************************************/
 
 #include <isa.h>
+#include <etrace.h>
 
 word_t isa_raise_intr(word_t NO, vaddr_t epc) {
   cpu.mepc   = epc;
   cpu.mcause = NO;
+
+  IFDEF(CONFIG_ETRACE, etrace_raise(NO, epc));
+
   return cpu.mtvec;
 }
 
