@@ -1,4 +1,5 @@
 #include <common.h>
+#include <memory.h>
 #include "syscall.h"
 
 void do_syscall(Context *c) {
@@ -22,6 +23,7 @@ void do_syscall(Context *c) {
       }
       break;
     }
+    case SYS_brk: c->GPRx = mm_brk(a[1]); break;
     default: panic("Unhandled syscall ID = %d", a[0]);
   }
 }

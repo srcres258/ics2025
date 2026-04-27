@@ -69,7 +69,25 @@ int _write(int fd, void *buf, size_t count) {
   return _syscall_(SYS_write, fd, (intptr_t)buf, count);
 }
 
+extern char _end;
+
 void *_sbrk(intptr_t increment) {
+  static uintptr_t current_brk = 0;
+  static int     initialized  = 0;
+
+  if (!initialized) {
+    current_brk = (uintptr_t)&_end;
+    initialized = 1;
+  }
+
+  uintptr_t old_brk = current_brk;
+  uintptr_t new_brk = old_brk + increment;
+
+  if (_syscall_(SYS_brk, new_brk, 0, 0) == 0) {
+    current_brk = new_brk;
+    return (void *)old_brk;
+  }
+
   return (void *)-1;
 }
 
