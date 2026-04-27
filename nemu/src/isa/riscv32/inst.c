@@ -17,6 +17,7 @@
 #include <cpu/cpu.h>
 #include <cpu/ifetch.h>
 #include <cpu/decode.h>
+#include <isa.h>
 
 #define R(i) gpr(i)
 #define Mr vaddr_read
@@ -27,6 +28,26 @@ enum {
   TYPE_N, // none
   TYPE_R, TYPE_B, TYPE_J,
 };
+
+static word_t csr_read(uint32_t csr_addr) {
+  switch (csr_addr) {
+    case 0x300: return cpu.mstatus;
+    case 0x305: return cpu.mtvec;
+    case 0x341: return cpu.mepc;
+    case 0x342: return cpu.mcause;
+    default: return 0;
+  }
+}
+
+static void csr_write(uint32_t csr_addr, word_t val) {
+  switch (csr_addr) {
+    case 0x300: cpu.mstatus = val; break;
+    case 0x305: cpu.mtvec   = val; break;
+    case 0x341: cpu.mepc    = val; break;
+    case 0x342: cpu.mcause  = val; break;
+    default: break;
+  }
+}
 
 #define src1R() do { *src1 = R(rs1); } while (0)
 #define src2R() do { *src2 = R(rs2); } while (0)
@@ -153,7 +174,57 @@ static int decode_exec(Decode *s) {
   // EBREAK: 000000000001_00000_000_00000_1110011
   INSTPAT("0000000 00001 00000 000 00000 11100 11", ebreak , N, NEMUTRAP(s->pc, R(10))); // R(10) is $a0
   // ECALL:  000000000000_00000_000_00000_1110011
-  INSTPAT("0000000 00000 00000 000 00000 11100 11", ecall  , N, NEMUTRAP(s->pc, R(10)));
+  INSTPAT("0000000 00000 00000 000 00000 11100 11", ecall  , N, s->dnpc = isa_raise_intr(11, s->pc));
+
+  // --- CSR instructions ---
+  // CSRRW: funct3=001
+  INSTPAT("???????????? ????? 001 ????? 11100 11", csrrw , I, {
+    word_t csr_addr = BITS(s->isa.inst, 31, 20);
+    word_t csr_val = csr_read(csr_addr);
+    if (rd != 0) R(rd) = csr_val;
+    if (BITS(s->isa.inst, 19, 15) != 0) csr_write(csr_addr, src1);
+  });
+  // CSRRS: funct3=010
+  INSTPAT("???????????? ????? 010 ????? 11100 11", csrrs , I, {
+    word_t csr_addr = BITS(s->isa.inst, 31, 20);
+    word_t csr_val = csr_read(csr_addr);
+    R(rd) = csr_val;
+    if (BITS(s->isa.inst, 19, 15) != 0) csr_write(csr_addr, csr_val | src1);
+  });
+  // CSRRC: funct3=011
+  INSTPAT("???????????? ????? 011 ????? 11100 11", csrrc , I, {
+    word_t csr_addr = BITS(s->isa.inst, 31, 20);
+    word_t csr_val = csr_read(csr_addr);
+    R(rd) = csr_val;
+    if (BITS(s->isa.inst, 19, 15) != 0) csr_write(csr_addr, csr_val & ~src1);
+  });
+  // CSRRWI: funct3=101
+  INSTPAT("???????????? ????? 101 ????? 11100 11", csrrwi, I, {
+    word_t csr_addr = BITS(s->isa.inst, 31, 20);
+    word_t csr_val = csr_read(csr_addr);
+    if (rd != 0) R(rd) = csr_val;
+    word_t uimm = BITS(s->isa.inst, 19, 15);
+    if (uimm != 0) csr_write(csr_addr, uimm);
+  });
+  // CSRRSI: funct3=110
+  INSTPAT("???????????? ????? 110 ????? 11100 11", csrrsi, I, {
+    word_t csr_addr = BITS(s->isa.inst, 31, 20);
+    word_t csr_val = csr_read(csr_addr);
+    R(rd) = csr_val;
+    word_t uimm = BITS(s->isa.inst, 19, 15);
+    if (uimm != 0) csr_write(csr_addr, csr_val | uimm);
+  });
+  // CSRRCI: funct3=111
+  INSTPAT("???????????? ????? 111 ????? 11100 11", csrrci, I, {
+    word_t csr_addr = BITS(s->isa.inst, 31, 20);
+    word_t csr_val = csr_read(csr_addr);
+    R(rd) = csr_val;
+    word_t uimm = BITS(s->isa.inst, 19, 15);
+    if (uimm != 0) csr_write(csr_addr, csr_val & ~uimm);
+  });
+
+  // --- MRET ---
+  INSTPAT("0011000 00010 00000 000 00000 11100 11", mret   , N, s->dnpc = cpu.mepc);
 
   // --- FENCE / FENCE.I (treated as no-ops) ---
   INSTPAT("???? ???? ???? 00000 000 00000 00011 11", fence  , N, );
