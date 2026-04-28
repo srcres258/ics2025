@@ -134,3 +134,10 @@ size_t fs_lseek(int fd, size_t offset, int whence) {
 int fs_close(int fd) {
   return 0;
 }
+
+const char *fd_name(int fd) {
+  if (fd >= 0 && fd < NR_FILES) {
+    return file_table[fd].name;
+  }
+  return "???";
+}
