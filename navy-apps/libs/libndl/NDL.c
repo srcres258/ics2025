@@ -1,3 +1,4 @@
+#include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,7 +19,9 @@ uint32_t NDL_GetTicks() {
 }
 
 int NDL_PollEvent(char *buf, int len) {
-  return 0;
+  if (evtdev < 0) return 0;
+  int nread = read(evtdev, buf, len);
+  return nread > 0 ? 1 : 0;
 }
 
 void NDL_OpenCanvas(int *w, int *h) {
@@ -31,8 +34,7 @@ void NDL_OpenCanvas(int *w, int *h) {
     // let NWM resize the window and create the frame buffer
     write(fbctl, buf, len);
     while (1) {
-      // 3 = evtdev
-      int nread = read(3, buf, sizeof(buf) - 1);
+      int nread = read(evtdev, buf, sizeof(buf) - 1);
       if (nread <= 0) continue;
       buf[nread] = '\0';
       if (strcmp(buf, "mmap ok") == 0) break;
@@ -61,6 +63,8 @@ int NDL_QueryAudio() {
 int NDL_Init(uint32_t flags) {
   if (getenv("NWM_APP")) {
     evtdev = 3;
+  } else {
+    evtdev = open("/dev/events", O_RDONLY);
   }
   struct timeval tv;
   gettimeofday(&tv, NULL);
@@ -69,4 +73,7 @@ int NDL_Init(uint32_t flags) {
 }
 
 void NDL_Quit() {
+  if (evtdev >= 0 && !getenv("NWM_APP")) {
+    close(evtdev);
+  }
 }
