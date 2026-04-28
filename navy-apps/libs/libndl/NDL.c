@@ -40,6 +40,20 @@ void NDL_OpenCanvas(int *w, int *h) {
       if (strcmp(buf, "mmap ok") == 0) break;
     }
     close(fbctl);
+  } else {
+    if (screen_w == 0) {
+      char buf[64];
+      int fd = open("/proc/dispinfo", O_RDONLY);
+      int nread = read(fd, buf, sizeof(buf) - 1);
+      close(fd);
+      buf[nread] = '\0';
+      sscanf(buf, "WIDTH : %d\nHEIGHT : %d", &screen_w, &screen_h);
+      printf("screen: %d x %d\n", screen_w, screen_h);
+    }
+    if (*w == 0) *w = screen_w;
+    if (*h == 0) *h = screen_h;
+    if (*w > screen_w) *w = screen_w;
+    if (*h > screen_h) *h = screen_h;
   }
 }
 
