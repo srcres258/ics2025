@@ -58,6 +58,13 @@ void NDL_OpenCanvas(int *w, int *h) {
 }
 
 void NDL_DrawRect(uint32_t *pixels, int x, int y, int w, int h) {
+  if (fbdev < 0) {
+    fbdev = open("/dev/fb", O_WRONLY);
+  }
+  for (int row = 0; row < h; row++) {
+    lseek(fbdev, (y + row) * screen_w * 4 + x * 4, SEEK_SET);
+    write(fbdev, pixels + row * w, w * sizeof(uint32_t));
+  }
 }
 
 void NDL_OpenAudio(int freq, int channels, int samples) {

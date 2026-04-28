@@ -33,7 +33,26 @@ size_t dispinfo_read(void *buf, size_t offset, size_t len) {
 }
 
 size_t fb_write(const void *buf, size_t offset, size_t len) {
-  return 0;
+  AM_GPU_CONFIG_T cfg = io_read(AM_GPU_CONFIG);
+  int screen_w = cfg.width;
+  size_t pixel_count = len / sizeof(uint32_t);
+  uint32_t *pixels = (uint32_t *)buf;
+  
+  size_t pixel_start = offset / sizeof(uint32_t);
+  int x = pixel_start % screen_w;
+  int y = pixel_start / screen_w;
+  
+  size_t drawn = 0;
+  while (drawn < pixel_count) {
+    int space_in_row = screen_w - x;
+    int w = (pixel_count - drawn > (size_t)space_in_row) ? space_in_row : pixel_count - drawn;
+    io_write(AM_GPU_FBDRAW, x, y, pixels + drawn, w, 1, false);
+    drawn += w;
+    x = 0;
+    y++;
+  }
+  io_write(AM_GPU_FBDRAW, 0, 0, NULL, 0, 0, true);
+  return len;
 }
 
 void init_device() {
