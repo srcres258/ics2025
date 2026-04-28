@@ -1,29 +1,25 @@
+#include <NDL.h>
 #include <stdio.h>
-#include <sys/time.h>
-#include <unistd.h>
 
 int main() {
-  struct timeval tv;
+  NDL_Init(0);
 
-  gettimeofday(&tv, NULL);
-  printf("Timer test started at %ld.%06ld\n", tv.tv_sec, tv.tv_usec);
+  uint32_t start_tick = NDL_GetTicks();
+  printf("Timer test started at %u ms\n", start_tick);
 
   for (int i = 1; i <= 10; i++) {
-    struct timeval start, now;
-    gettimeofday(&start, NULL);
+    uint32_t iter_start = NDL_GetTicks();
 
-    // busy-wait for 0.5 seconds (500000 us)
     while (1) {
-      gettimeofday(&now, NULL);
-      long elapsed = (now.tv_sec - start.tv_sec) * 1000000
-                   + (now.tv_usec - start.tv_usec);
-      if (elapsed >= 500000) break;
+      uint32_t now = NDL_GetTicks();
+      if (now - iter_start >= 500) break;
     }
 
-    gettimeofday(&tv, NULL);
-    printf("Tick %d: %ld.%06ld\n", i, tv.tv_sec, tv.tv_usec);
+    uint32_t tick = NDL_GetTicks();
+    printf("Tick %d: %u ms (elapsed %u ms)\n", i, tick, tick - start_tick);
   }
 
   printf("Timer test PASSED!\n");
+  NDL_Quit();
   return 0;
 }

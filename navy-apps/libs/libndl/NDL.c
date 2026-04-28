@@ -2,14 +2,19 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 static int evtdev = -1;
 static int fbdev = -1;
 static int screen_w = 0, screen_h = 0;
+static uint64_t boot_time_us = 0;
 
 uint32_t NDL_GetTicks() {
-  return 0;
+  struct timeval tv;
+  gettimeofday(&tv, NULL);
+  uint64_t now_us = (uint64_t)tv.tv_sec * 1000000 + tv.tv_usec;
+  return (uint32_t)((now_us - boot_time_us) / 1000);
 }
 
 int NDL_PollEvent(char *buf, int len) {
@@ -57,6 +62,9 @@ int NDL_Init(uint32_t flags) {
   if (getenv("NWM_APP")) {
     evtdev = 3;
   }
+  struct timeval tv;
+  gettimeofday(&tv, NULL);
+  boot_time_us = (uint64_t)tv.tv_sec * 1000000 + tv.tv_usec;
   return 0;
 }
 
