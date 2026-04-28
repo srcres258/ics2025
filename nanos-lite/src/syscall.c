@@ -3,6 +3,11 @@
 #include <fs.h>
 #include "syscall.h"
 
+struct timeval {
+  long tv_sec;
+  long tv_usec;
+};
+
 static const char *syscall_names[] = {
   [SYS_exit]         = "exit",
   [SYS_yield]        = "yield",
@@ -75,6 +80,9 @@ void do_syscall(Context *c) {
     case SYS_yield:
       printf("[strace] %s()", name);
       break;
+    case SYS_gettimeofday:
+      printf("[strace] %s(%p, %p)", name, (void *)a[1], (void *)a[2]);
+      break;
     default:
       if (name) {
         printf("[strace] %s(%d, %d, %d)",
@@ -95,6 +103,17 @@ void do_syscall(Context *c) {
     case SYS_close: c->GPRx = fs_close((int)a[1]); break;
     case SYS_lseek: c->GPRx = fs_lseek((int)a[1], (int)a[2], (int)a[3]); break;
     case SYS_brk: c->GPRx = mm_brk((int)a[1]); break;
+    case SYS_gettimeofday: {
+      uint64_t us = io_read(AM_TIMER_UPTIME).us;
+
+      if (a[1] != 0) {
+        struct timeval *tv = (struct timeval *)a[1];
+        tv->tv_sec  = us / 1000000;
+        tv->tv_usec = us % 1000000;
+      }
+      c->GPRx = 0;
+      break;
+    }
     default: printf(" -> ???\n"); panic("Unhandled syscall ID = %d", (int)a[0]);
   }
 
