@@ -21,6 +21,17 @@ Guide: https://nju-projectn.github.io/ics-pa-gitbook/ics2025/
 │   ├── am/src/platform/nemu/  # NEMU platform: trm.c, mpe.c, ioe/
 │   ├── klib/src/       # minimal libc (string, stdio, stdlib, int64, cpp)
 │   └── scripts/{isa/,platform/}  # per-ARCH build helpers
+├── nanos-lite/         # "lite" OS (two-tasking, paging, simple FS, 9 syscalls)
+│   ├── Makefile        # wraps AM Makefile: SRCS = all .c/.cpp/.S under src/
+│   ├── src/            # flat directory: main.c, proc.c, mm.c, fs.c, loader.c, ...
+│   └── README.md
+├── navy-apps/          # application framework (apps + libs + fsimg)
+│   ├── apps/           # 13 apps: nterm, bird, pal, nslider, fceux, busybox, ...
+│   ├── libs/           # libc (newlib), libos, libndl, libminiSDL, libvorbis, ...
+│   ├── tests/          # test apps: hello, file-test, timer-test, event-test, bmp-test
+│   ├── fsimg/          # filesystem image source (bin/, share/)
+│   ├── scripts/        # per-ISA build scripts (riscv64.mk, x86.mk, native.mk, ...)
+│   └── Makefile        # ISA-based: make ISA=riscv64 app/archive/install/ramdisk
 ├── init.sh             # clones subprojects from NJU-ProjectN GitHub org
 ├── flake.nix           # Nix FHS devshell for NixOS
 ├── .sisyphus/          # agent work plans + learnings
@@ -29,15 +40,13 @@ Guide: https://nju-projectn.github.io/ics-pa-gitbook/ics2025/
 └── Makefile            # root: git_commit (no-op) + submit target
 ```
 
-Not yet cloned: `nanos-lite`, `navy-apps`. Use `bash init.sh <name>`.
-
 ## Build
 
 ### Environment variables (must be set before building)
 ```
 NEMU_HOME=$PWD/nemu
 AM_HOME=$PWD/abstract-machine
-NAVY_HOME=$PWD/navy-apps    # when cloned
+NAVY_HOME=$PWD/navy-apps
 ```
 
 ### NEMU (native ELF, main build target)
@@ -90,6 +99,42 @@ Extra bwrap arg `--symlink usr/include/SDL2 /SDL2` for sdl2-config compatibility
 
 **Gotcha**: `result-1-dev/` and `result-dev/` are Nix build artifacts with symlink loops. Any recursive glob/search tool will error on them. Exclude from searches.
 
+### Nanos-lite (OS kernel, depends on navy-apps)
+```bash
+make -C nanos-lite update ARCH=riscv64-nemu    # fetch ramdisk + headers from navy-apps
+make -C nanos-lite ARCH=riscv64-nemu           # → build/nanos-lite-riscv64-nemu.bin
+make -C nanos-lite run ARCH=riscv64-nemu       # build + run on NEMU
+```
+
+Nanos-lite includes `$(AM_HOME)/Makefile` (same build system as AM). `SRCS` auto-discovers all `.c/.cpp/.S` under `src/`.
+**`make update` creates symlinks**: `src/ramdisk.img` → `navy-apps/build/ramdisk.img`, `src/files.h` → `navy-apps/build/ramdisk.h`, `src/syscall.h` → `navy-apps/libs/libos/src/syscall.h`. Requires `NAVY_HOME` env var.
+
+### Navy-apps (application framework)
+```bash
+# Build a single app (from its directory)
+make -C navy-apps/apps/nterm ISA=riscv64          # → build/riscv64/nterm-riscv64 (ELF)
+make -C navy-apps/apps/nterm ISA=riscv64 install  # build + install to fsimg/bin/
+
+# Build a library
+make -C navy-apps/libs/libndl ISA=riscv64 archive
+
+# Build ramdisk image (from navy-apps root)
+make -C navy-apps ISA=riscv64 ramdisk  # → build/ramdisk.img + build/ramdisk.h
+make -C navy-apps ISA=riscv64 fsimg    # compile + install apps listed in APPS/TESTS
+
+make -C navy-apps clean-all            # clean all apps + libs within depth 3
+```
+
+**ISA values**: `native`, `riscv32`, `riscv64`, `riscv32e`, `mips32`, `x86`, `loongarch32r`, `am_native`. Scripts in `navy-apps/scripts/<isa>.mk` (includes `riscv/common.mk` for rv32/rv64). RISC-V cross-compiler: `riscv64-linux-gnu-` (same as AM). Native builds use host g++ with `LD_PRELOAD` for device emulation.
+**libc note**: navy-apps' libc (newlib-navy) is auto-cloned from GitHub on first build into `navy-apps/libs/libc/`.
+
+### Nanos-lite + Navy-apps end-to-end
+```bash
+make -C navy-apps ISA=riscv64 ramdisk                  # 1. build ramdisk image
+make -C nanos-lite update ARCH=riscv64-nemu             # 2. symlink ramdisk into nanos-lite
+make -C nanos-lite run ARCH=riscv64-nemu                # 3. build + run on NEMU
+```
+
 ### No CI/CD, formatter, or linter configs at repo root
 - No `.github/`, `.gitlab-ci.yml`, or `Jenkinsfile`
 - No `.clang-format`, `.clang-tidy`, or `.editorconfig` outside vendored capstone
@@ -114,6 +159,7 @@ Key config options:
 - **CONFIG_MTRACE**: memory tracer (logs every memory access). Default n, heavy output.
 - **CONFIG_FTRACE**: function call tracer (logs call/ret). Default n, depends on `TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER`. Blacklists `src/utils/ftrace.c` when off.
 - **CONFIG_DTRACE**: device tracer (logs device MMIO/PMIO accesses). Default n. Blacklists `src/utils/dtrace.c` when off.
+- **CONFIG_ETRACE**: exception tracer (logs exceptions/interrupts). Default n. Logs `mtvec`/`stvec`-style exits. Only implemented for riscv32.
 - **CONFIG_IRINGBUF**: instruction ring buffer (default y). Records last 16 instructions; dumped on trap/abort.
 - **CONFIG_DIFFTEST**: differential testing (significant slowdown)
 - **CONFIG_CC_LTO**, **CONFIG_CC_DEBUG**, **CONFIG_CC_ASAN**: compiler options. clang only available for native (not AM) target.
@@ -308,6 +354,31 @@ The `image` target runs objcopy to produce a `.bin` binary. `insert-arg` embeds 
 ### AM in NEMU (CONFIG_TARGET_AM)
 When NEMU is built with `CONFIG_TARGET_AM`, the `nemu/Makefile` includes `$(AM_HOME)/Makefile` and links against `$(ARCHIVES)` (the AM + klib libraries). The entry is provided by `src/am-bin.S` (which concatenates the binary image via `.incbin BIN_PATH`). No SDB, no readline, no difftest, no capstone.
 
+## Nanos-lite
+
+Nanos-lite is a "lite" OS running on AM/NEMU. Source is flat `src/` directory (no subdirectories — all `.c/.cpp/.S` auto-discovered).
+
+**Architecture**:
+- `src/main.c` — boot entry, calls init_proc, yield, and halt
+- `src/proc.c` — two-tasking: user process + OS (idle), context switching via CTE
+- `src/mm.c` — paging: page table setup, `mm_brk`
+- `src/loader.c` — ELF loader: reads program from ramdisk, maps to user address space
+- `src/fs.c` — simple filesystem: fixed-size files, no directories, device file support
+- `src/ramdisk.c` — reads files by offset from the bundled ramdisk image
+- `src/syscall.c` — 9 syscalls dispatching, strace support
+- `src/device.c` — `/dev/events`, `/dev/fb`, `/dev/sbctl` device files
+- `src/resources.S` — `.incbin` embeds `ramdisk.img` into the kernel binary
+
+**Key syscalls**: `open`, `read`, `write`, `lseek`, `close`, `gettimeofday`, `brk`, `exit`, `execve`.
+
+## Navy-apps device contract
+
+Nanos-lite must implement these special files for navy-apps to work:
+- **`/dev/events`** — read-only, key events separated by `\n` (e.g. `kd RETURN`, `ku A`). Key names match SDL scan codes (uppercase).
+- **`/dev/fb`** — write-only, W×H×4 framebuffer. Supports `lseek`. Screen size from `/proc/dispinfo`.
+- **`/dev/tty`** — writable debug console (maps to serial).
+- **`/proc/dispinfo`** — key-value file: `WIDTH : <w>\nHEIGHT : <h>`.
+
 ## Git workflow
 
 ### .gitignore is inverted — tracks only whitelisted paths
@@ -407,3 +478,7 @@ The `tools/difftest.mk` is included by `scripts/native.mk` and sets up `DIFF_REF
 - **AM ARCH is validated against root `scripts/*.mk` only**: files under `scripts/isa/` or `scripts/platform/` are not valid `ARCH` values.
 - **AM `make` defaults to `image` target** if no goal is given. `run` depends on `insert-arg` → `image`.
 - **`--test=<file>` mode**: handled in `src/nemu-main.c`, not in Makefile. Only works on native builds, exits before `engine_start()`.
+- **Navy-apps ISA values** differ from AM ARCH values — e.g. `ISA=riscv64` not `riscv64-nemu`. Valid ISAs: `native`, `riscv32`, `riscv64`, `riscv32e`, `mips32`, `x86`, `loongarch32r`, `am_native`.
+- **`make update` in nanos-lite** creates symlinks to navy-apps files. If you modify `syscall.h`, edit it at `navy-apps/libs/libos/src/syscall.h`, not the symlink in `nanos-lite/src/`.
+- **Navy-apps libc auto-clone**: first build of any navy-apps target auto-clones `newlib-navy` from GitHub into `navy-apps/libs/libc/`. Requires network access.
+- **`make run` in nanos-lite** requires `NEMU_HOME` to be set so AM's run target can find the NEMU binary.
