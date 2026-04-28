@@ -59,16 +59,14 @@ size_t fs_read(int fd, void *buf, size_t len) {
     return 0;
   }
   Finfo *f = &file_table[fd];
-  /* stdin/stdout/stderr: ignore read */
-  if (fd <= FD_STDERR) {
-    return 0;
+
+  if (f->read) {
+    return f->read(buf, f->open_offset, len);
   }
+
   size_t real_len = len;
   if (f->open_offset + len > f->size) {
     real_len = f->size - f->open_offset;
-  }
-  if (f->read) {
-    return f->read(buf, f->open_offset, real_len);
   }
   size_t ret = ramdisk_read(buf, f->disk_offset + f->open_offset, real_len);
   f->open_offset += ret;
@@ -81,24 +79,14 @@ size_t fs_write(int fd, const void *buf, size_t len) {
     return 0;
   }
   Finfo *f = &file_table[fd];
-  /* stdout/stderr: output via serial_write */
-  if (fd == FD_STDOUT || fd == FD_STDERR) {
-    /* serial_write ignores offset, but we pass it anyway */
-    for (size_t i = 0; i < len; i++) {
-      putch(((const char *)buf)[i]);
-    }
-    return len;
+
+  if (f->write) {
+    return f->write(buf, f->open_offset, len);
   }
-  /* stdin: ignore write */
-  if (fd == FD_STDIN) {
-    return 0;
-  }
+
   size_t real_len = len;
   if (f->open_offset + len > f->size) {
     real_len = f->size - f->open_offset;
-  }
-  if (f->write) {
-    return f->write(buf, f->open_offset, real_len);
   }
   size_t ret = ramdisk_write(buf, f->disk_offset + f->open_offset, real_len);
   f->open_offset += ret;
