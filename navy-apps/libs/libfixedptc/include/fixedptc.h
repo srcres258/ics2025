@@ -125,37 +125,52 @@ typedef	__uint128_t fixedptud;
  * Putting them only in macros will effectively make them optional. */
 #define fixedpt_tofloat(T) ((float) ((T)*((float)(1)/(float)(1L << FIXEDPT_FBITS))))
 
-/* Multiplies a fixedpt number with an integer, returns the result. */
+/* Multiplies a fixedpt number with an integer, returns the result.
+ * A * b = (a * 2^FBITS) * b = (a * b) * 2^FBITS, so no adjustment needed. */
 static inline fixedpt fixedpt_muli(fixedpt A, int B) {
-	return 0;
+	return A * B;
 }
 
-/* Divides a fixedpt number with an integer, returns the result. */
+/* Divides a fixedpt number with an integer, returns the result.
+ * A / b = (a * 2^FBITS) / b = (a / b) * 2^FBITS, so no adjustment needed. */
 static inline fixedpt fixedpt_divi(fixedpt A, int B) {
-	return 0;
+	return A / B;
 }
 
-/* Multiplies two fixedpt numbers, returns the result. */
+/* Multiplies two fixedpt numbers, returns the result.
+ * A * B = (a * 2^FBITS) * (b * 2^FBITS) = (a * b) * 2^(2*FBITS)
+ * We need (a * b) * 2^FBITS, so we must right-shift by FBITS.
+ * Using a wider type (fixedptd) prevents overflow in the product. */
 static inline fixedpt fixedpt_mul(fixedpt A, fixedpt B) {
-	return 0;
+	return (fixedpt)(((fixedptd)A * (fixedptd)B) >> FIXEDPT_FBITS);
 }
 
-
-/* Divides two fixedpt numbers, returns the result. */
+/* Divides two fixedpt numbers, returns the result.
+ * A / B = (a * 2^FBITS) / (b * 2^FBITS) = a / b
+ * We need (a / b) * 2^FBITS, so we must left-shift A by FBITS before dividing.
+ * Using a wider type (fixedptd) prevents overflow in the shifted dividend. */
 static inline fixedpt fixedpt_div(fixedpt A, fixedpt B) {
-	return 0;
+	return (fixedpt)(((fixedptd)A << FIXEDPT_FBITS) / B);
 }
 
 static inline fixedpt fixedpt_abs(fixedpt A) {
-	return 0;
+	return (A < 0) ? -A : A;
 }
 
+/* floor: largest integer not greater than the value.
+ * In 2's complement, zeroing out the fractional bits truncates toward
+ * negative infinity, which is exactly the floor operation. */
 static inline fixedpt fixedpt_floor(fixedpt A) {
-	return 0;
+	return A & ~FIXEDPT_FMASK;
 }
 
+/* ceil: smallest integer not less than the value.
+ * If the fractional part is non-zero, add one to the floor;
+ * otherwise the value is already an integer. */
 static inline fixedpt fixedpt_ceil(fixedpt A) {
-	return 0;
+	if (A & FIXEDPT_FMASK)
+		return (A & ~FIXEDPT_FMASK) + FIXEDPT_ONE;
+	return A;
 }
 
 /*
