@@ -92,11 +92,12 @@ Special cases: `native` and `spike` don't follow the ISA+platform pattern; `x86-
 
 ### NixOS (FHS devshell)
 ```bash
-nix develop .#    # enters FHS chroot with all deps + env vars set
+nix develop .#    # enters FHS chroot with NEMU_HOME + AM_HOME set
 ```
 Auto-symlinks `riscv64-none-elf-*` → `riscv64-linux-gnu-*` to match AM's hardcoded `CROSS_COMPILE` prefix.
 Extra bwrap arg `--symlink usr/include/SDL2 /SDL2` for sdl2-config compatibility.
 
+**Gotcha**: `NAVY_HOME` is **not** set by the flake — set it manually if working with navy-apps/nanos-lite.
 **Gotcha**: `result-1-dev/` and `result-dev/` are Nix build artifacts with symlink loops. Any recursive glob/search tool will error on them. Exclude from searches.
 
 ### Nanos-lite (OS kernel, depends on navy-apps)
@@ -173,7 +174,7 @@ All 5 presets explicitly set `CONFIG_DEVICE=y`. The `CONFIG_TARGET_AM` build pat
 |---|---|---|
 | `riscv64-nemu_defconfig` | `CONFIG_RV64=y`, `MSIZE=0x2000000`, **`CONFIG_ITRACE` disabled** | SDB dev (default TARGET_NATIVE_ELF from Kconfig) |
 | `riscv64-am_defconfig` | `CONFIG_RV64=y`, `CONFIG_TARGET_AM=y`, **`CONFIG_TRACE` disabled** | AM target |
-| `riscv32-nemu_defconfig` | `CONFIG_TARGET_NATIVE_ELF=y`, `TRACE=y`, `FTRACE=y`, `ETRACE=y`, **`ITRACE` and `DIFFTEST` disabled**, device sub-options: SERIAL/TIMER/AUDIO enabled, KEYBOARD/VGA/DISK/SDCARD disabled | 32-bit SDB dev |
+| `riscv32-nemu_defconfig` | `CONFIG_TARGET_NATIVE_ELF=y`, `TRACE=y`, `FTRACE=y`, `ETRACE=y`, **`ITRACE` and `DIFFTEST` disabled**, device sub-options: SERIAL/TIMER/KEYBOARD/VGA/AUDIO enabled, DISK/SDCARD disabled | 32-bit SDB dev |
 | `riscv32-am_defconfig` | `CONFIG_TARGET_AM=y`, **`CONFIG_TRACE` disabled** | 32-bit AM target |
 | `mips32-am_defconfig` | `CONFIG_ISA_mips32=y`, `CONFIG_TARGET_AM=y`, `MSIZE=0x2000000`, **`CONFIG_TRACE` disabled** | MIPS AM target |
 
@@ -199,7 +200,7 @@ src/utils/filelist.mk  # capstone dependency for disasm
 
 Add new `.c` files by adding the directory to `DIRS-y` or the file to `SRCS-y` in an existing filelist.mk. The Makefile auto-discovers `.c` files via `find` inside `DIRS-y`.
 
-**Build flags**: `-std=gnu11` (C, AM builds), `-std=c++17` (C++, AM builds), `-Wall -Werror` (warnings are fatal). Native NEMU builds use the toolchain default C standard.
+**Build flags**: `-Wall -Werror` (warnings are fatal). Native NEMU builds use the toolchain default C standard. No `-std=` flags are set in the build system — the compiler default governs C/C++ standard selection.
 
 ## Program structure
 
@@ -310,7 +311,7 @@ TODO();                  // panic("please implement me") — canonical marker
 ### ITRACE disassembly backend
 `ITRACE` instruction tracing uses the capstone disassembly engine. The capstone shared library is built from `tools/capstone/repo/` (a git submodule `NJU-ProjectN/capstone`). If `CONFIG_ITRACE` is off, `src/utils/disasm.c` is blacklisted. Built on first compile; `make clean-all` removes it.
 
-**Note**: The `filelist.mk` also checks `CONFIG_IQUEUE` alongside `CONFIG_ITRACE`, but `CONFIG_IQUEUE` is not defined in any Kconfig file — it appears to be a stale/legacy reference (only used in x86-specific code).
+**Note**: The `filelist.mk` also checks `CONFIG_IQUEUE` alongside `CONFIG_ITRACE`, but `CONFIG_IQUEUE` is not defined in any Kconfig file — it is an orphan config reference, still actively used in x86 ISA code (`src/isa/x86/inst.c`) but always evaluates to false since it's never defined.
 
 ## AM device memory map (from `am/src/platform/nemu/include/nemu.h`)
 
@@ -484,4 +485,4 @@ The `tools/difftest.mk` is included by `scripts/native.mk` and sets up `DIFF_REF
 - **Navy-apps ISA values** differ from AM ARCH values — e.g. `ISA=riscv64` not `riscv64-nemu`. Valid ISAs: `native`, `riscv32`, `riscv64`, `riscv32e`, `mips32`, `x86`, `loongarch32r`, `am_native`.
 - **`make update` in nanos-lite** creates symlinks to navy-apps files. If you modify `syscall.h`, edit it at `navy-apps/libs/libos/src/syscall.h`, not the symlink in `nanos-lite/src/`.
 - **Navy-apps libc auto-clone**: first build of any navy-apps target auto-clones `newlib-navy` from GitHub into `navy-apps/libs/libc/`. Requires network access.
-- **`make run` in nanos-lite** requires `NEMU_HOME` to be set so AM's run target can find the NEMU binary.
+- **`make run` in nanos-lite** requires both `NEMU_HOME` and `NAVY_HOME` to be set (AM's run target needs NEMU_HOME; `make update` + ramdisk need NAVY_HOME). The Nix flake only sets `NEMU_HOME` and `AM_HOME` — add `NAVY_HOME` manually.
