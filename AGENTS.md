@@ -23,10 +23,10 @@ Guide: https://nju-projectn.github.io/ics-pa-gitbook/ics2025/
 │   └── scripts/{isa/,platform/}  # per-ARCH build helpers
 ├── nanos-lite/         # "lite" OS (two-tasking, paging, simple FS, 9 syscalls)
 │   ├── Makefile        # wraps AM Makefile: SRCS = all .c/.cpp/.S under src/
-│   ├── src/            # flat directory: main.c, proc.c, mm.c, fs.c, loader.c, ...
+│   ├── src/            # flat directory: main.c, proc.c, mm.c, fs.c, device.c, loader.c, ramdisk.c, syscall.c, irq.c, resources.S
 │   └── README.md
 ├── navy-apps/          # application framework (apps + libs + fsimg)
-│   ├── apps/           # 13 apps: nterm, bird, pal, nslider, fceux, busybox, ...
+│   ├── apps/           # 13 apps: bird, busybox, fceux, lua, menu, nplayer, nslider, nterm, nwm, onscripter, oslab0, pal, am-kernels
 │   ├── libs/           # libc (newlib), libos, libndl, libminiSDL, libvorbis, ...
 │   ├── tests/          # test apps: hello, file-test, timer-test, event-test, bmp-test
 │   ├── fsimg/          # filesystem image source (bin/, share/)
@@ -154,12 +154,12 @@ Key config options:
 - **CONFIG_DEVICE** → menuconfig, default `n` (defconfigs override to `y`). Off means no keyboard, VGA, timer, serial — no `putch` output.
 - **CONFIG_HAS_SERIAL**, **CONFIG_HAS_TIMER**, **CONFIG_HAS_KEYBOARD**, **CONFIG_HAS_VGA**, **CONFIG_HAS_AUDIO**, **CONFIG_HAS_DISK**, **CONFIG_HAS_SDCARD**: individual device toggles. Audio/disk only available when `!TARGET_AM`.
 - **CONFIG_MBASE** / **CONFIG_MSIZE**: physical memory base + size. Kconfig defaults: `MBASE=0x80000000` (0x0 for x86), `MSIZE=0x8000000` (128MB). The `riscv64-nemu_defconfig` overrides `MSIZE` to `0x2000000` (32MB).
-- **CONFIG_MEM_RANDOM**: default `y` in system mode. Fills physical memory with random values on init — helps detect uninitialized-memory bugs.
+- **CONFIG_MEM_RANDOM**: default `y`. Depends on `MODE_SYSTEM && !DIFFTEST && !TARGET_AM` — auto-disabled when difftest or AM target is active. Fills physical memory with random values on init — helps detect uninitialized-memory bugs.
 - **CONFIG_TRACE** / **CONFIG_ITRACE**: instruction tracing & log output. ITRACE requires capstone (`tools/capstone/repo/`). ITRACE depends on `TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER`.
 - **CONFIG_MTRACE**: memory tracer (logs every memory access). Default n, heavy output.
 - **CONFIG_FTRACE**: function call tracer (logs call/ret). Default n, depends on `TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER`. Blacklists `src/utils/ftrace.c` when off.
 - **CONFIG_DTRACE**: device tracer (logs device MMIO/PMIO accesses). Default n. Blacklists `src/utils/dtrace.c` when off.
-- **CONFIG_ETRACE**: exception tracer (logs exceptions/interrupts). Default n. Logs `mtvec`/`stvec`-style exits. Only implemented for riscv32.
+- **CONFIG_ETRACE**: exception tracer (logs exceptions/interrupts). Default n. Logs `mtvec`/`stvec`-style exits. Code present in both riscv32 and riscv64 (`src/isa/{riscv32,riscv64}/system/intr.c`); only enabled in `riscv32-nemu_defconfig`.
 - **CONFIG_IRINGBUF**: instruction ring buffer (default y). Records last 16 instructions; dumped on trap/abort.
 - **CONFIG_DIFFTEST**: differential testing (significant slowdown)
 - **CONFIG_CC_LTO**, **CONFIG_CC_DEBUG**, **CONFIG_CC_ASAN**: compiler options. clang only available for native (not AM) target.
@@ -308,7 +308,9 @@ TODO();                  // panic("please implement me") — canonical marker
 ```
 
 ### ITRACE disassembly backend
-`ITRACE` instruction tracing uses the capstone disassembly engine. The capstone shared library is built from `tools/capstone/repo/` (a git submodule `NJU-ProjectN/capstone`). If both `CONFIG_ITRACE` and `CONFIG_IQUEUE` are off, `src/utils/disasm.c` is blacklisted. Built on first compile; `make clean-all` removes it.
+`ITRACE` instruction tracing uses the capstone disassembly engine. The capstone shared library is built from `tools/capstone/repo/` (a git submodule `NJU-ProjectN/capstone`). If `CONFIG_ITRACE` is off, `src/utils/disasm.c` is blacklisted. Built on first compile; `make clean-all` removes it.
+
+**Note**: The `filelist.mk` also checks `CONFIG_IQUEUE` alongside `CONFIG_ITRACE`, but `CONFIG_IQUEUE` is not defined in any Kconfig file — it appears to be a stale/legacy reference (only used in x86-specific code).
 
 ## AM device memory map (from `am/src/platform/nemu/include/nemu.h`)
 
@@ -365,11 +367,12 @@ Nanos-lite is a "lite" OS running on AM/NEMU. Source is flat `src/` directory (n
 - `src/loader.c` — ELF loader: reads program from ramdisk, maps to user address space
 - `src/fs.c` — simple filesystem: fixed-size files, no directories, device file support
 - `src/ramdisk.c` — reads files by offset from the bundled ramdisk image
-- `src/syscall.c` — 9 syscalls dispatching, strace support
+- `src/syscall.c` — 9 syscalls dispatching (`yield`, `exit`, `open`, `read`, `write`, `close`, `lseek`, `brk`, `gettimeofday`), plus strace support. Note: `execve` is named in the syscall_names table (line 25) but NOT dispatched in `do_syscall()`.
 - `src/device.c` — `/dev/events`, `/dev/fb`, `/dev/sbctl` device files
 - `src/resources.S` — `.incbin` embeds `ramdisk.img` into the kernel binary
+- `src/irq.c` — interrupt/exception handler, dispatches to `do_syscall` on `EVENT_SYSCALL`
 
-**Key syscalls**: `open`, `read`, `write`, `lseek`, `close`, `gettimeofday`, `brk`, `exit`, `execve`.
+**Dispatched syscalls**: `yield`, `exit`, `open`, `read`, `write`, `close`, `lseek`, `brk`, `gettimeofday`.
 
 ## Navy-apps device contract
 
@@ -460,7 +463,7 @@ The `tools/difftest.mk` is included by `scripts/native.mk` and sets up `DIFF_REF
 - After `make menuconfig`, always `make clean` before rebuild if objects exist. Stale `.o` files use old config.
 - `result-1-dev/` and `result-dev/` cause symlink loops — exclude from file searches (glob/grep will error).
 - `CONFIG_DEVICE` default is `n` (off). Without it, no `putch` output. Defconfigs override to `y`.
-- `CONFIG_MEM_RANDOM` is `y` by default in system mode — memory is filled with random data. Important when debugging: uninitialized memory reads will yield random values, not zeros.
+- `CONFIG_MEM_RANDOM` is `y` by default when `MODE_SYSTEM && !DIFFTEST && !TARGET_AM` — memory is filled with random data. Important when debugging: uninitialized memory reads will yield random values, not zeros. Auto-disabled with difftest or AM target.
 - `CONFIG_RT_CHECK` enables runtime checks on register indices. Disable for performance after debugging.
 - The ISA `CONFIG_ISA` value is set from the Kconfig choice, but the effective build ISA also depends on `CONFIG_RV64` for riscv (`"riscv32"` vs `"riscv64"`).
 - sdl2-config must be on PATH for NEMU native builds with `CONFIG_DEVICE`. In the Nix FHS, this is handled by the `--symlink` bwrap arg.
