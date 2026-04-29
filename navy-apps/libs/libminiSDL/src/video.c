@@ -24,6 +24,30 @@ void SDL_BlitSurface(SDL_Surface *src, SDL_Rect *srcrect, SDL_Surface *dst, SDL_
 }
 
 void SDL_FillRect(SDL_Surface *dst, SDL_Rect *dstrect, uint32_t color) {
+  assert(dst);
+  int x = dstrect ? dstrect->x : 0;
+  int y = dstrect ? dstrect->y : 0;
+  int w = dstrect ? dstrect->w : dst->w;
+  int h = dstrect ? dstrect->h : dst->h;
+
+  if (x < 0) { w += x; x = 0; }
+  if (y < 0) { h += y; y = 0; }
+  if (x + w > dst->w) w = dst->w - x;
+  if (y + h > dst->h) h = dst->h - y;
+  if (w <= 0 || h <= 0) return;
+
+  int bpp = dst->format->BytesPerPixel;
+  for (int row = 0; row < h; row++) {
+    uint8_t *line = dst->pixels + (y + row) * dst->pitch + x * bpp;
+    if (bpp == 4) {
+      for (int col = 0; col < w; col++) {
+        ((uint32_t *)line)[col] = color;
+      }
+    } else {
+      assert(bpp == 1);
+      memset(line, (uint8_t)color, w);
+    }
+  }
 }
 
 void SDL_UpdateRect(SDL_Surface *s, int x, int y, int w, int h) {
