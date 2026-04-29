@@ -27,6 +27,7 @@ int is_exit_status_bad();
 const char *get_test_file();
 word_t expr(char *e, bool *success);
 
+#ifndef CONFIG_TARGET_AM
 /* Strip 'u' suffixes from numbers (added by gen-expr to force unsigned
  * arithmetic in the generated C code). NEMU's tokenizer does not support
  * 'u' suffixes, so they must be removed before calling expr(). */
@@ -45,7 +46,6 @@ static void strip_u_suffix(char *s) {
   *w = '\0';
 }
 
-#ifndef CONFIG_TARGET_AM
 static void run_expr_test(const char *file) {
   FILE *fp = fopen(file, "r");
   if (fp == NULL) {

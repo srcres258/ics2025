@@ -26,9 +26,9 @@ void hello_fun(void *arg) {
 }
 
 void init_proc() {
-  char *argv[] = {"pal", "--skip", NULL};
+  char *argv[] = {"nslider", NULL};
   char *envp[] = {NULL};
-  context_uload(&pcb[0], "/bin/pal", argv, envp);
+  context_uload(&pcb[0], "/bin/nslider", argv, envp);
   context_kload(&pcb[1], hello_fun, NULL);
   switch_boot_pcb();
 

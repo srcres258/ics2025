@@ -7,12 +7,29 @@
 void SDL_BlitSurface(SDL_Surface *src, SDL_Rect *srcrect, SDL_Surface *dst, SDL_Rect *dstrect) {
   assert(dst && src);
   assert(dst->format->BitsPerPixel == src->format->BitsPerPixel);
+
+  int sx = srcrect ? srcrect->x : 0;
+  int sy = srcrect ? srcrect->y : 0;
+  int sw = srcrect ? srcrect->w : src->w;
+  int sh = srcrect ? srcrect->h : src->h;
+  int dx = dstrect ? dstrect->x : 0;
+  int dy = dstrect ? dstrect->y : 0;
+
+  int bpp = dst->format->BytesPerPixel;
+  for (int i = 0; i < sh; i++) {
+    memcpy((uint8_t *)dst->pixels + (dy + i) * dst->pitch + dx * bpp,
+           (uint8_t *)src->pixels + (sy + i) * src->pitch + sx * bpp,
+           sw * bpp);
+  }
 }
 
 void SDL_FillRect(SDL_Surface *dst, SDL_Rect *dstrect, uint32_t color) {
 }
 
 void SDL_UpdateRect(SDL_Surface *s, int x, int y, int w, int h) {
+  if (w == 0) w = s->w;
+  if (h == 0) h = s->h;
+  NDL_DrawRect((uint32_t *)s->pixels, x, y, w, h);
 }
 
 // APIs below are already implemented.

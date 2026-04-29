@@ -123,7 +123,7 @@ static void execute(uint64_t n) {
     IFDEF(CONFIG_FTRACE, ftrace_check(s.pc, cpu.pc, s.isa.inst));
     trace_and_difftest(&s, cpu.pc);
     IFDEF(CONFIG_DEVICE, device_update());
-    wp_check_all();
+    IFNDEF(CONFIG_TARGET_AM, wp_check_all());
     if (nemu_state.state != NEMU_RUNNING) break;
   }
 }

@@ -20,6 +20,9 @@
 #include <macro.h>
 #include <generated/autoconf.h>
 
+#ifdef __EXPORT
+#undef __EXPORT
+#endif
 #define __EXPORT __attribute__((visibility("default")))
 enum { DIFFTEST_TO_DUT, DIFFTEST_TO_REF };
 
