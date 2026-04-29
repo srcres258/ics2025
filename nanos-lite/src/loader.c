@@ -1,6 +1,7 @@
 #include <proc.h>
 #include <elf.h>
 #include <fs.h>
+#include <klib.h>
 
 #ifdef __LP64__
 # define Elf_Ehdr Elf64_Ehdr
@@ -36,9 +37,56 @@ static uintptr_t loader(PCB *pcb, const char *filename) {
   return ehdr.e_entry;
 }
 
-void naive_uload(PCB *pcb, const char *filename) {
+/**
+ * context_uload() - create a user process context with arguments.
+ *
+ * Allocates a user stack, copies argc/argv/envp strings and pointer arrays
+ * onto it following the PA 4.1 layout convention, and creates a kernel
+ * context whose a0 register points to argc on the user stack.
+ */
+void context_uload(PCB *pcb, const char *filename, char *const argv[], char *const envp[]) {
   uintptr_t entry = loader(pcb, filename);
-  Log("Jump to entry = %p", entry);
-  ((void(*)())entry) ();
+
+  uint8_t *ustack = new_page(8);
+  uintptr_t sp = (uintptr_t)ustack + 8 * PGSIZE;
+
+  int argc = 0, envc = 0;
+  if (argv) while (argv[argc]) argc++;
+  if (envp) while (envp[envc]) envc++;
+
+  // Place strings at the top of user stack, growing downward
+  uintptr_t str_ptrs[argc + envc];
+  for (int i = argc - 1; i >= 0; i--) {
+    size_t len = strlen(argv[i]) + 1;
+    sp -= ROUNDUP(len, 4);
+    memcpy((void *)sp, argv[i], len);
+    str_ptrs[i] = sp;
+  }
+  for (int i = envc - 1; i >= 0; i--) {
+    size_t len = strlen(envp[i]) + 1;
+    sp -= ROUNDUP(len, 4);
+    memcpy((void *)sp, envp[i], len);
+    str_ptrs[argc + i] = sp;
+  }
+
+  // Layout (low→high): argc | argv[0..argc-1] | NULL | envp[0..envc-1] | NULL
+  uintptr_t base = sp - sizeof(int) - (argc + 1) * sizeof(char *) - (envc + 1) * sizeof(char *);
+
+  int *pargc = (int *)base;
+  *pargc = argc;
+
+  char **pargv = (char **)(base + sizeof(int));
+  for (int i = 0; i < argc; i++) pargv[i] = (char *)str_ptrs[i];
+  pargv[argc] = NULL;
+
+  char **penvp = (char **)(base + sizeof(int) + (argc + 1) * sizeof(char *));
+  for (int i = 0; i < envc; i++) penvp[i] = (char *)str_ptrs[argc + i];
+  penvp[envc] = NULL;
+
+  Area kstack = RANGE(pcb->stack, pcb->stack + STACK_SIZE);
+  pcb->cp = kcontext(kstack, (void (*)(void *))entry, NULL);
+  pcb->cp->GPRx = (uintptr_t)pargc;
+
+  Log("context_uload: entry=%p, ustack=%p, argc=%d, argc@%p", entry, ustack, argc, pargc);
 }
 

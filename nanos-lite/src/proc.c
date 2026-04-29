@@ -26,8 +26,10 @@ void hello_fun(void *arg) {
 }
 
 void init_proc() {
-  context_kload(&pcb[0], hello_fun, (void *)(uintptr_t)1);
-  context_kload(&pcb[1], hello_fun, (void *)(uintptr_t)2);
+  char *argv[] = {"pal", "--skip", NULL};
+  char *envp[] = {NULL};
+  context_uload(&pcb[0], "/bin/pal", argv, envp);
+  context_kload(&pcb[1], hello_fun, NULL);
   switch_boot_pcb();
 
   Log("Initializing processes...");
