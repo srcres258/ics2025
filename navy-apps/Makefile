@@ -86,7 +86,7 @@ INCFLAGS += $(addprefix -I, $(INC_PATH))
 CFLAGS   += -O2 -MMD $(INCFLAGS) -static -D__NAVY__ \
             -D__ISA__=\"$(ISA)\" -D__ISA_$(shell echo $(ISA) | tr a-z A-Z)__ \
             -fno-asynchronous-unwind-tables -fno-builtin -fno-stack-protector \
-            -Wno-implicit-function-declaration
+            -Wno-implicit-function-declaration -D_DEFAULT_SOURCE
 CXXFLAGS +=  $(CFLAGS) -fno-rtti -fno-exceptions
 ASFLAGS  +=  $(CFLAGS)
 

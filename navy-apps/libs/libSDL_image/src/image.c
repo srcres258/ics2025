@@ -1,3 +1,6 @@
+#include <stdio.h>
+#include <stdlib.h>
+
 #define SDL_malloc  malloc
 #define SDL_free    free
 #define SDL_realloc realloc
@@ -12,7 +15,36 @@ SDL_Surface* IMG_Load_RW(SDL_RWops *src, int freesrc) {
 }
 
 SDL_Surface* IMG_Load(const char *filename) {
-  return NULL;
+  FILE *fp = fopen(filename, "rb");
+  if (!fp) {
+    return NULL;
+  }
+
+  fseek(fp, 0, SEEK_END);
+  long size = ftell(fp);
+  if (size <= 0) {
+    fclose(fp);
+    return NULL;
+  }
+
+  unsigned char *buf = (unsigned char *)malloc(size);
+  if (!buf) {
+    fclose(fp);
+    return NULL;
+  }
+
+  fseek(fp, 0, SEEK_SET);
+  size_t read_size = fread(buf, 1, size, fp);
+  fclose(fp);
+
+  if (read_size != (size_t)size) {
+    free(buf);
+    return NULL;
+  }
+
+  SDL_Surface *ret = STBIMG_LoadFromMemory(buf, (int)size);
+  free(buf);
+  return ret;
 }
 
 int IMG_isPNG(SDL_RWops *src) {
