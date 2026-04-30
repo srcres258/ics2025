@@ -8,7 +8,6 @@ static SDL_Surface *screen = NULL;
 Terminal *term = NULL;
 
 void builtin_sh_run();
-void extern_app_run(const char *app_path);
 
 int main(int argc, char *argv[]) {
   SDL_Init(0);
@@ -21,8 +20,7 @@ int main(int argc, char *argv[]) {
 
   term = new Terminal(W, H);
 
-  if (argc < 2) { builtin_sh_run(); }
-  else { extern_app_run(argv[1]); }
+  builtin_sh_run();
 
   // should not reach here
   assert(0);

@@ -2,6 +2,7 @@
 #include <stdarg.h>
 #include <unistd.h>
 #include <SDL.h>
+#include <ctype.h>
 
 char handle_key(SDL_Event *ev);
 
@@ -23,6 +24,17 @@ static void sh_prompt() {
 }
 
 static void sh_handle_cmd(const char *cmd) {
+  while (*cmd && isspace(*cmd)) cmd++;
+  if (*cmd == '\0') return;
+
+  if (strncmp(cmd, "echo", 4) != 0 || (!isspace(cmd[4]) && cmd[4] != '\0')) return;
+
+  cmd += 4;
+  while (*cmd && isspace(*cmd)) cmd++;
+
+  size_t len = strlen(cmd);
+  if (len > 0 && cmd[len - 1] == '\n') len--;
+  sh_printf("%.*s\n", (int)len, cmd);
 }
 
 void builtin_sh_run() {

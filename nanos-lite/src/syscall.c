@@ -1,6 +1,7 @@
 #include <common.h>
 #include <memory.h>
 #include <fs.h>
+#include <proc.h>
 #include "syscall.h"
 
 struct timeval {
@@ -83,6 +84,9 @@ void do_syscall(Context *c) {
     case SYS_gettimeofday:
       printf("[strace] %s(%p, %p)", name, (void *)a[1], (void *)a[2]);
       break;
+    case SYS_execve:
+      printf("[strace] %s(\"%s\", %p, %p)", name, (const char *)a[1], (void *)a[2], (void *)a[3]);
+      break;
     default:
       if (name) {
         printf("[strace] %s(%d, %d, %d)",
@@ -112,6 +116,13 @@ void do_syscall(Context *c) {
         tv->tv_usec = us % 1000000;
       }
       c->GPRx = 0;
+      break;
+    }
+    case SYS_execve: {
+      context_uload(current, (const char *)a[1], (char *const *)a[2], (char *const *)a[3]);
+      c->mepc = current->cp->mepc;
+      c->mstatus = current->cp->mstatus;
+      c->GPRx = current->cp->GPRx;
       break;
     }
     default: printf(" -> ???\n"); panic("Unhandled syscall ID = %d", (int)a[0]);
