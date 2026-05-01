@@ -102,7 +102,12 @@ void do_syscall(Context *c) {
     case SYS_yield: yield(); c->GPRx = 0; break;
     case SYS_exit: {
       printf(" -> exit(%d)\n", (int)a[1]);
-      context_uload(current, "/bin/menu", NULL, NULL);
+      a[1] = (uintptr_t)"/bin/menu";
+      a[2] = 0;
+      a[3] = 0;
+    } // fall through to SYS_execve
+    case SYS_execve: {
+      context_uload(current, (const char *)a[1], (char *const *)a[2], (char *const *)a[3]);
       c->mepc = current->cp->mepc;
       c->mstatus = current->cp->mstatus;
       c->GPRx = current->cp->GPRx;
@@ -123,13 +128,6 @@ void do_syscall(Context *c) {
         tv->tv_usec = us % 1000000;
       }
       c->GPRx = 0;
-      break;
-    }
-    case SYS_execve: {
-      context_uload(current, (const char *)a[1], (char *const *)a[2], (char *const *)a[3]);
-      c->mepc = current->cp->mepc;
-      c->mstatus = current->cp->mstatus;
-      c->GPRx = current->cp->GPRx;
       break;
     }
     default: printf(" -> ???\n"); panic("Unhandled syscall ID = %d", (int)a[0]);
