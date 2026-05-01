@@ -31,19 +31,51 @@ f(30) f(31)
 #define PUSH(n) STORE concat(x, n), (n * XLEN)(sp);
 #define POP(n)  LOAD  concat(x, n), (n * XLEN)(sp);
 
-#define CONTEXT_SIZE  ((NR_REGS + 3) * XLEN)
+#define CONTEXT_SIZE  ((NR_REGS + 4) * XLEN)
 #define OFFSET_SP     ( 2 * XLEN)
 #define OFFSET_CAUSE  ((NR_REGS + 0) * XLEN)
 #define OFFSET_STATUS ((NR_REGS + 1) * XLEN)
-#define OFFSET_EPC    ((NR_REGS + 2) * XLEN)
+#define OFFSET_NP     ((NR_REGS + 2) * XLEN)
+#define OFFSET_EPC    ((NR_REGS + 3) * XLEN)
 
 .align 3
 .globl __am_asm_trap
 __am_asm_trap:
+  csrrw sp, mscratch, sp       // (1) atomically exchange sp and mscratch
+                               //     sp = old mscratch (ksp or 0)
+                               //     mscratch = old sp
+  bnez sp, from_user           // (2) if old mscratch (ksp) != 0, trapped from user
+
+  // Trapped from kernel (ksp was 0, now sp=0, mscratch=old_kernel_sp):
+  csrr sp, mscratch             // (3) restore original kernel sp from mscratch
+  la t0, np_global
+  sw zero, 0(t0)                // np_global = KERNEL (0)
+  j do_save
+
+from_user:
+  // Trapped from user (ksp != 0, sp already = kernel stack pointer):
+  la t0, np_global
+  li t1, 1
+  sw t1, 0(t0)                  // np_global = USER (1)
+
+do_save:
   addi sp, sp, -CONTEXT_SIZE
 
   MAP(REGS, PUSH)
 
+  // Save old sp from mscratch into context
+  csrr t0, mscratch
+  STORE t0, OFFSET_SP(sp)
+
+  // Save np from global into context
+  la t0, np_global
+  LOAD t1, 0(t0)
+  STORE t1, OFFSET_NP(sp)
+
+  // Set mscratch = 0 to support CTE re-entry
+  csrw mscratch, zero
+
+  // Save mcause, mstatus, mepc
   csrr t0, mcause
   csrr t1, mstatus
   csrr t2, mepc
@@ -52,7 +84,7 @@ __am_asm_trap:
   STORE t1, OFFSET_STATUS(sp)
   STORE t2, OFFSET_EPC(sp)
 
-  # set mstatus.MPRV to pass difftest
+  // Set mstatus.MPRV to pass difftest
   li a0, (1 << 17)
   or t1, t1, a0
   csrw mstatus, t1
@@ -62,12 +94,41 @@ __am_asm_trap:
 
   mv sp, a0
 
+  // Restore path
   LOAD t1, OFFSET_STATUS(sp)
   LOAD t2, OFFSET_EPC(sp)
+
+  // Handle mscratch based on np
+  LOAD t0, OFFSET_NP(sp)        // load np
+  bnez t0, return_to_user        // if np == USER (1)
+
+  // Return to kernel: keep mscratch = 0
+  // Store old sp into a global for later restoration
+  LOAD t0, OFFSET_SP(sp)
+  la t3, saved_sp_global
+  STORE t0, 0(t3)
+  j finish_restore
+
+return_to_user:
+  // Save kernel stack pointer (ksp) for next trap from user
+  // sp currently points to context. After POP and addi, sp = context base.
+  // ksp = sp + CONTEXT_SIZE = kernel stack top
+  addi t0, sp, CONTEXT_SIZE
+  csrw mscratch, t0              // mscratch = ksp
+
+  // Store old sp into global for later restoration
+  LOAD t0, OFFSET_SP(sp)
+  la t3, saved_sp_global
+  STORE t0, 0(t3)
+
+finish_restore:
   csrw mstatus, t1
   csrw mepc, t2
 
   MAP(REGS, POP)
 
-  addi sp, sp, CONTEXT_SIZE
+  // Restore sp from the saved value (in global)
+  la t0, saved_sp_global
+  LOAD sp, 0(t0)
+
   mret

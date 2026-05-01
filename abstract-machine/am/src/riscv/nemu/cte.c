@@ -4,6 +4,12 @@
 
 static Context* (*user_handler)(Event, Context*) = NULL;
 
+// Global variables used by trap.S for kernel stack switching
+// np_global: next privilege (0=KERNEL, 1=USER), set in __am_asm_trap
+// saved_sp_global: temporary storage for old sp during context restore
+uintptr_t np_global = 0;
+uintptr_t saved_sp_global = 0;
+
 void __am_get_cur_as(Context *c);
 void __am_switch(Context *c);
 
@@ -37,6 +43,9 @@ Context* __am_irq_handle(Context *c) {
 extern void __am_asm_trap(void);
 
 bool cte_init(Context*(*handler)(Event, Context*)) {
+  // Initialize mscratch = 0 (we are currently in kernel mode)
+  asm volatile("csrw mscratch, zero");
+
   // initialize exception entry
   asm volatile("csrw mtvec, %0" : : "r"(__am_asm_trap));
 
@@ -51,6 +60,8 @@ Context *kcontext(Area kstack, void (*entry)(void *), void *arg) {
   *cp = (Context){0};
   cp->mepc = (uintptr_t)entry;
   cp->mstatus = 0x1888;  // MPP=M-mode, MIE=1, MPIE=1 (interrupts enabled)
+  cp->np = 0;             // KERNEL thread
+  cp->gpr[2] = (uintptr_t)kstack.end;  // initial sp = kernel stack top
   return cp;
 }
 

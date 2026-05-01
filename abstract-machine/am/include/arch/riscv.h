@@ -14,6 +14,7 @@ struct Context {
   };
   uintptr_t mcause;
   uintptr_t mstatus;
+  uintptr_t np;              // next privilege: 0 = KERNEL, 1 = USER
   uintptr_t mepc;
 };
 

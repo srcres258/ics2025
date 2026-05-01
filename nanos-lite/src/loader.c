@@ -112,6 +112,7 @@ void context_uload(PCB *pcb, const char *filename, char *const argv[], char *con
   Area kstack = RANGE(pcb->stack, pcb->stack + STACK_SIZE);
   pcb->cp = ucontext(&pcb->as, kstack, (void *)entry);
   pcb->cp->GPRx = argc_user_va;
+  pcb->cp->gpr[2] = argc_user_va;  // initial user stack pointer
 
   Log("context_uload: entry=%p, ustack_start=%p, argc=%d, argc@%p",
       entry, (void *)ustack_bottom, argc, (void *)argc_user_va);
