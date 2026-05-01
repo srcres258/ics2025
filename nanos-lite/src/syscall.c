@@ -100,7 +100,14 @@ void do_syscall(Context *c) {
 
   switch (a[0]) {
     case SYS_yield: yield(); c->GPRx = 0; break;
-    case SYS_exit:  printf(" -> exit(%d)\n", (int)a[1]); halt((int)a[1]); break;
+    case SYS_exit: {
+      printf(" -> exit(%d)\n", (int)a[1]);
+      context_uload(current, "/bin/menu", NULL, NULL);
+      c->mepc = current->cp->mepc;
+      c->mstatus = current->cp->mstatus;
+      c->GPRx = current->cp->GPRx;
+      break;
+    }
     case SYS_open:  c->GPRx = fs_open((const char *)a[1], (int)a[2], (int)a[3]); break;
     case SYS_read:  c->GPRx = fs_read((int)a[1], (void *)a[2], (int)a[3]); break;
     case SYS_write: c->GPRx = fs_write((int)a[1], (const void *)a[2], (int)a[3]); break;
