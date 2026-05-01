@@ -159,8 +159,8 @@ Key config options:
 - **CONFIG_TRACE** / **CONFIG_ITRACE**: instruction tracing & log output. ITRACE requires capstone (`tools/capstone/repo/`). ITRACE depends on `TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER`.
 - **CONFIG_MTRACE**: memory tracer (logs every memory access). Default n, heavy output.
 - **CONFIG_FTRACE**: function call tracer (logs call/ret). Default n, depends on `TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER`. Blacklists `src/utils/ftrace.c` when off.
-- **CONFIG_DTRACE**: device tracer (logs device MMIO/PMIO accesses). Default n. Blacklists `src/utils/dtrace.c` when off.
-- **CONFIG_ETRACE**: exception tracer (logs exceptions/interrupts). Default n. Logs `mtvec`/`stvec`-style exits. Code present in both riscv32 and riscv64 (`src/isa/{riscv32,riscv64}/system/intr.c`); only enabled in `riscv32-nemu_defconfig`.
+- **CONFIG_DTRACE**: device tracer (logs device MMIO/PMIO accesses). Default n. Code is inline in `src/device/io/map.c` (gated by `#ifdef CONFIG_DTRACE`), not a separate source file.
+- **CONFIG_ETRACE**: exception tracer (logs exceptions/interrupts). Default n. Logs `mtvec`/`stvec`-style exits. Code present in both riscv32 and riscv64 (`src/isa/{riscv32,riscv64}/system/intr.c`); only enabled in `riscv32-nemu_defconfig`. Blacklists `src/utils/etrace.c` when off.
 - **CONFIG_IRINGBUF**: instruction ring buffer (default y). Records last 16 instructions; dumped on trap/abort.
 - **CONFIG_DIFFTEST**: differential testing (significant slowdown)
 - **CONFIG_CC_LTO**, **CONFIG_CC_DEBUG**, **CONFIG_CC_ASAN**: compiler options. clang only available for native (not AM) target.
@@ -278,6 +278,18 @@ TODO();                  // panic("please implement me") — canonical marker
 | `isa/x86/include/isa-def.h` | CPU_state register reorganization with union | Unimplemented |
 
 **RISCV intr.c files (riscv32, riscv64) are already fully implemented** — no TODOs remain. Search for `TODO:` to find the rest.
+
+Additional TODO comments also exist outside NEMU (not in the table above):
+| File | Summary |
+|---|---|
+| `abstract-machine/am/include/arch/x86-nemu.h` | Fix `Context` struct member order to match trap.S |
+| `abstract-machine/am/include/arch/mips32-nemu.h` | Same as above |
+| `abstract-machine/am/include/arch/loongarch32r-nemu.h` | Same as above |
+| `abstract-machine/am/src/x86/qemu/ioe.c` | Remove `#include <klib.h>` stub |
+| `navy-apps/apps/nterm/src/term.cpp` | Implement incomplete terminal feature |
+| `navy-apps/apps/nwm/` | Read icons/commands from config; improve window handling |
+
+Note: various third-party vendored libraries (stb_vorbis, stb_image, stb_truetype) also contain TODO comments — these are upstream, not PA exercises.
 
 ### Preprocessor metaprogramming (`include/macro.h`)
 - `MUXDEF(macro, X, Y)` — X if macro defined, Y otherwise
