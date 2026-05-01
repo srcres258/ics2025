@@ -36,18 +36,24 @@ static void sh_handle_cmd(const char *cmd) {
   memcpy(buf, cmd, len);
   buf[len] = '\0';
 
-  // Parse first token as program path (ignore arguments for now)
-  char *prog = buf;
-  while (*prog && isspace(*prog)) prog++;
-  if (*prog == '\0') return;
+  // Tokenize command line into argv array
+  char *argv[64];
+  int argc = 0;
+  char *p = buf;
+  while (*p && argc < 63) {
+    // Skip whitespace
+    while (*p && isspace(*p)) p++;
+    if (*p == '\0') break;
+    argv[argc++] = p;
+    // Find end of token
+    while (*p && !isspace(*p)) p++;
+    if (*p) { *p = '\0'; p++; }
+  }
+  argv[argc] = NULL;
 
-  char *end = prog;
-  while (*end && !isspace(*end)) end++;
-  if (*end) { *end = '\0'; end++; }
-
-  char *exec_argv[2] = {prog, NULL};
-  execvp(prog, exec_argv);
-  sh_printf("execvp failed\n");
+  if (argc == 0) return;
+  execvp(argv[0], argv);
+  sh_printf("execvp failed: %s\n", argv[0]);
 }
 
 void builtin_sh_run() {

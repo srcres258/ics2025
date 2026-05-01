@@ -29,7 +29,7 @@ void init_proc() {
   char *argv[] = {"/bin/nterm", NULL};
   char *envp[] = {NULL};
   context_uload(&pcb[0], "/bin/nterm", argv, envp);
-  context_kload(&pcb[1], hello_fun, NULL);
+  context_kload(&pcb[1], hello_fun, (void *)1);
   switch_boot_pcb();
 
   Log("Initializing processes...");
