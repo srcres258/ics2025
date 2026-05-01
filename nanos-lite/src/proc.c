@@ -26,9 +26,9 @@ void hello_fun(void *arg) {
 }
 
 void init_proc() {
-  char *argv[] = {"bird", NULL};
+  char *argv[] = {"cpp-test", NULL};
   char *envp[] = {NULL};
-  context_uload(&pcb[0], "/bin/bird", argv, envp);
+  context_uload(&pcb[0], "/bin/cpp-test", argv, envp);
   context_kload(&pcb[1], hello_fun, NULL);
   switch_boot_pcb();
 
