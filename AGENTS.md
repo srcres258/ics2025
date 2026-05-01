@@ -152,18 +152,20 @@ Key config options:
 - **RV64 / RVE**: sub-options visible when ISA=riscv (defined in `src/isa/riscv32/Kconfig` — sourced from top-level `Kconfig`). The `src/isa/riscv64/Kconfig` is dead code (identical but never sourced).
 - **Engine**: interpreter → `CONFIG_ENGINE`
 - **Target**: native ELF (`CONFIG_TARGET_NATIVE_ELF`, default), shared object (`CONFIG_TARGET_SHARE`), AM (`CONFIG_TARGET_AM`)
-- **CONFIG_DEVICE** → menuconfig, default `n` (defconfigs override to `y`). Off means no keyboard, VGA, timer, serial — no `putch` output.
+- **CONFIG_MODE_SYSTEM**: default `y`. System mode enables privileged instructions, MMU, and devices. When disabled (not yet available), runs in user-mode only. Controls whether `src/memory/` and `src/device/` are compiled in.
+- **CONFIG_DEVICE** → menuconfig, default `n` (defconfigs override to `y`). Off means no keyboard, VGA, timer, serial — no `putch` output. Depends on `!TARGET_SHARE`.
 - **CONFIG_HAS_SERIAL**, **CONFIG_HAS_TIMER**, **CONFIG_HAS_KEYBOARD**, **CONFIG_HAS_VGA**, **CONFIG_HAS_AUDIO**, **CONFIG_HAS_DISK**, **CONFIG_HAS_SDCARD**: individual device toggles. Audio/disk only available when `!TARGET_AM`.
 - **CONFIG_MBASE** / **CONFIG_MSIZE**: physical memory base + size. Kconfig defaults: `MBASE=0x80000000` (0x0 for x86), `MSIZE=0x8000000` (128MB). The `riscv64-nemu_defconfig` overrides `MSIZE` to `0x2000000` (32MB).
 - **CONFIG_MEM_RANDOM**: default `y`. Depends on `MODE_SYSTEM && !DIFFTEST && !TARGET_AM` — auto-disabled when difftest or AM target is active. Fills physical memory with random values on init — helps detect uninitialized-memory bugs.
-- **CONFIG_TRACE** / **CONFIG_ITRACE**: instruction tracing & log output. ITRACE requires capstone (`tools/capstone/repo/`). ITRACE depends on `TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER`.
-- **CONFIG_MTRACE**: memory tracer (logs every memory access). Default n, heavy output.
+- **CONFIG_TRACE** / **CONFIG_ITRACE**: instruction tracing & log output. ITRACE requires capstone (`tools/capstone/repo/`). ITRACE depends on `TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER`. **CONFIG_ITRACE_COND** (default `"true"`) filters which instructions are traced using a C expression (can reference `cpu.pc`).
+- **CONFIG_TRACE_START** / **CONFIG_TRACE_END**: tracing window (default 0–10000 instructions). Defines when tracing is active by instruction count.
+- **CONFIG_MTRACE**: memory tracer (logs every memory access). Default n, heavy output. **CONFIG_MTRACE_COND** (default `"true"`) filters traces via C expression (can reference `cpu.pc`, `addr`, `len`, `is_write`).
 - **CONFIG_FTRACE**: function call tracer (logs call/ret). Default n, depends on `TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER`. Blacklists `src/utils/ftrace.c` when off.
-- **CONFIG_DTRACE**: device tracer (logs device MMIO/PMIO accesses). Default n. Code is inline in `src/device/io/map.c` (gated by `#ifdef CONFIG_DTRACE`), not a separate source file.
-- **CONFIG_ETRACE**: exception tracer (logs exceptions/interrupts). Default n. Logs `mtvec`/`stvec`-style exits. Code present in both riscv32 and riscv64 (`src/isa/{riscv32,riscv64}/system/intr.c`); only enabled in `riscv32-nemu_defconfig`. Blacklists `src/utils/etrace.c` when off.
+- **CONFIG_DTRACE**: device tracer (logs device MMIO/PMIO accesses). Default n, depends on `TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER && DEVICE`. Code is inline in `src/device/io/map.c` (gated by `#ifdef CONFIG_DTRACE`), not a separate source file. **CONFIG_DTRACE_COND** (default `"true"`) filters traces via C expression (can reference `cpu.pc`, `map->name`).
+- **CONFIG_ETRACE**: exception tracer (logs exceptions/interrupts). Default n, depends on `TRACE && TARGET_NATIVE_ELF && ENGINE_INTERPRETER`. Logs `mtvec`/`stvec`-style exits. Code present in both riscv32 and riscv64 (`src/isa/{riscv32,riscv64}/system/intr.c`); only enabled in `riscv32-nemu_defconfig`. Blacklists `src/utils/etrace.c` when off.
 - **CONFIG_IRINGBUF**: instruction ring buffer (default y). Records last 16 instructions; dumped on trap/abort.
-- **CONFIG_DIFFTEST**: differential testing (significant slowdown)
-- **CONFIG_CC_LTO**, **CONFIG_CC_DEBUG**, **CONFIG_CC_ASAN**: compiler options. clang only available for native (not AM) target.
+- **CONFIG_DIFFTEST**: differential testing (significant slowdown). Requires `TARGET_NATIVE_ELF`. Reference backends: QEMU (socket), Spike (riscv), KVM (x86).
+- **CONFIG_CC_LTO** (depends on `!TARGET_AM`), **CONFIG_CC_DEBUG**, **CONFIG_CC_ASAN** (depends on `MODE_SYSTEM`): compiler options. clang only available for native (not AM) target.
 - **CONFIG_RT_CHECK**: runtime bounds checking on register indices (default y)
 
 ### Defconfig presets (5 files)
@@ -288,6 +290,7 @@ Additional TODO comments also exist outside NEMU (not in the table above):
 | `abstract-machine/am/src/x86/qemu/ioe.c` | Remove `#include <klib.h>` stub |
 | `navy-apps/apps/nterm/src/term.cpp` | Implement incomplete terminal feature |
 | `navy-apps/apps/nwm/` | Read icons/commands from config; improve window handling |
+
 
 Note: various third-party vendored libraries (stb_vorbis, stb_image, stb_truetype) also contain TODO comments — these are upstream, not PA exercises.
 
@@ -436,12 +439,14 @@ The root `Makefile`'s `git_commit` function body is entirely commented out. `STU
 `make run` and `make gdb` still call `$(call git_commit, ...)` but these are no-ops.
 
 ## SDB commands (implemented in `src/monitor/sdb/`)
-`help`, `c`/`continue`, `si [N]`, `q`/`quit`, `info r`/`info w`, `p EXPR`, `x N EXPR`, `w EXPR`, `d N`.
+`help`, `c`/`continue`, `si [N]`, `q`/`quit`, `info r`/`info w`, `p EXPR`, `x N EXPR`, `w EXPR`, `d N`, `attach <pid>`, `detach`, `save <path>`, `load <path>`.
 
 - **batch mode** (`--batch`) auto-runs `c` (continue) on startup
 - **`x N EXPR`** capped at 64 words max
 - **Watchpoints**: pool of 32 entries max, managed in `watchpoint.c`. Triggered after every instruction via `wp_check_all()` in `cpu-exec.c`. On trigger, `set_nemu_state(NEMU_STOP, ...)` pauses execution.
-- **Expression evaluator** (`expr.c`): recursive descent with POSIX regex tokenization. Supports dec/hex numbers, registers (`$name`), dereference (`*`), bitwise/logical/comparison ops. Register names from tokenizer include the `$` prefix in `tokens[].str`. `isa_reg_str2val` handles both `"$a0"` and `"a0"` (and `"pc"`).
+- **Expression evaluator** (`expr.c`): recursive descent with POSIX regex tokenization. Supports dec/hex numbers, registers (`$name`), dereference (`*`), bitwise/logical/comparison ops. Register names from tokenizer include the `$` prefix in `tokens[].str`. `isa_reg_str2val` handles both `"$a0"` and `"a0"` (and `"pc"`). TODO markers in the token enum/rules remain but the evaluator is functionally complete for all listed operators.
+- **Snapshot**: `save <path>` serializes registers, memory, device state to file; `load <path>` restores it. Useful for save/restore workflows during debugging.
+- **DiffTest attach/detach**: `attach <pid>` resumes differential testing comparison with a reference; `detach` pauses it.
 
 ## Expression test harness
 
