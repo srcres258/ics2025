@@ -97,7 +97,7 @@ Context *ucontext(AddrSpace *as, Area kstack, void *entry) {
   Context *cp = (Context *)((uintptr_t)kstack.end - sizeof(Context));
   *cp = (Context){0};
   cp->mepc = (uintptr_t)entry;
-  cp->mstatus = 0x1800;  // MPP = M-mode, for difftest
+  cp->mstatus = 0x1888;  // MPP=M-mode, MIE=1, MPIE=1 (interrupts enabled)
   cp->pdir = as->ptr;
   return cp;
 }

@@ -20,11 +20,21 @@ word_t isa_raise_intr(word_t NO, vaddr_t epc) {
   cpu.mepc   = epc;
   cpu.mcause = NO;
 
+  // RISC-V: save MIE (bit 3) to MPIE (bit 7), then clear MIE
+  cpu.mstatus = (cpu.mstatus & ~(1 << 7)) | ((cpu.mstatus & (1 << 3)) << 4);
+  cpu.mstatus &= ~(1 << 3);
+
   IFDEF(CONFIG_ETRACE, etrace_raise(NO, epc));
 
   return cpu.mtvec;
 }
 
+#define IRQ_TIMER 0x80000007  // for riscv32
+
 word_t isa_query_intr() {
+  if (cpu.INTR && (cpu.mstatus & (1 << 3))) {
+    cpu.INTR = false;
+    return IRQ_TIMER;
+  }
   return INTR_EMPTY;
 }

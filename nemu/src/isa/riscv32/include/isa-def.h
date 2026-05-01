@@ -26,6 +26,7 @@ typedef struct {
   word_t mcause;
   word_t mstatus;
   word_t satp;
+  bool INTR;
 } MUXDEF(CONFIG_RV64, riscv64_CPU_state, riscv32_CPU_state);
 
 // decode

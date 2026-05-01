@@ -20,6 +20,9 @@ Context* __am_irq_handle(Context *c) {
         }
         c->mepc += 4; // skip the ecall instruction on return
         break;
+      case 0x80000007: // Machine timer interrupt
+        ev.event = EVENT_IRQ_TIMER;
+        break;
       default: ev.event = EVENT_ERROR; break;
     }
 
@@ -47,7 +50,7 @@ Context *kcontext(Area kstack, void (*entry)(void *), void *arg) {
   Context *cp = (Context*)((uintptr_t)kstack.end - sizeof(Context));
   *cp = (Context){0};
   cp->mepc = (uintptr_t)entry;
-  cp->mstatus = 0x1800;  // MPP = M-mode, for difftest
+  cp->mstatus = 0x1888;  // MPP=M-mode, MIE=1, MPIE=1 (interrupts enabled)
   return cp;
 }
 

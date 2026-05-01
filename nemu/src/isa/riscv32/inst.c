@@ -227,7 +227,13 @@ static int decode_exec(Decode *s) {
   });
 
   // --- MRET ---
-  INSTPAT("0011000 00010 00000 000 00000 11100 11", mret   , N, { s->dnpc = cpu.mepc; IFDEF(CONFIG_ETRACE, etrace_ret(s->pc)); });
+  INSTPAT("0011000 00010 00000 000 00000 11100 11", mret   , N, {
+    s->dnpc = cpu.mepc;
+    // RISC-V mret: restore MIE (bit 3) from MPIE (bit 7), set MPIE to 1
+    cpu.mstatus = (cpu.mstatus & ~(1 << 3)) | ((cpu.mstatus & (1 << 7)) >> 4);
+    cpu.mstatus |= (1 << 7);
+    IFDEF(CONFIG_ETRACE, etrace_ret(s->pc));
+  });
 
   // --- FENCE / FENCE.I (treated as no-ops) ---
   INSTPAT("???? ???? ???? 00000 000 00000 00011 11", fence  , N, );

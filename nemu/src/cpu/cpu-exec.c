@@ -125,6 +125,10 @@ static void execute(uint64_t n) {
     IFDEF(CONFIG_DEVICE, device_update());
     IFNDEF(CONFIG_TARGET_AM, wp_check_all());
     if (nemu_state.state != NEMU_RUNNING) break;
+    word_t intr = isa_query_intr();
+    if (intr != INTR_EMPTY) {
+      cpu.pc = isa_raise_intr(intr, cpu.pc);
+    }
   }
 }
 
