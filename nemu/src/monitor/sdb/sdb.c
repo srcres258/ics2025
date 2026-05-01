@@ -81,6 +81,8 @@ static int cmd_w(char *args);
 static int cmd_d(char *args);
 static int cmd_attach(char *args);
 static int cmd_detach(char *args);
+static int cmd_save(char *args);
+static int cmd_load(char *args);
 extern void wp_display();
 
 static struct {
@@ -99,6 +101,8 @@ static struct {
   { "d", "Delete watchpoint N", cmd_d },
   { "attach", "Attach to DiffTest (resume comparison with reference)", cmd_attach },
   { "detach", "Detach from DiffTest (pause comparison with reference)", cmd_detach },
+  { "save", "Save snapshot to PATH", cmd_save },
+  { "load", "Load snapshot from PATH", cmd_load },
 
 };
 
@@ -291,6 +295,66 @@ static int cmd_attach(char *args) {
 
 static int cmd_detach(char *args) {
   difftest_detach();
+  return 0;
+}
+
+static int cmd_save(char *args) {
+  if (args == NULL) {
+    printf("Usage: save PATH\n");
+    return 0;
+  }
+
+  char *path = strtok(args, " ");
+  if (path == NULL) {
+    printf("Usage: save PATH\n");
+    return 0;
+  }
+
+  FILE *fp = fopen(path, "wb");
+  if (fp == NULL) {
+    printf("Failed to open file '%s' for writing\n", path);
+    return 0;
+  }
+
+  fwrite(&nemu_state, sizeof(nemu_state), 1, fp);
+  fwrite(&cpu, sizeof(cpu), 1, fp);
+  fwrite(guest_to_host(PMEM_LEFT), CONFIG_MSIZE, 1, fp);
+  wp_save(fp);
+  extern uint64_t g_nr_guest_inst;
+  fwrite(&g_nr_guest_inst, sizeof(g_nr_guest_inst), 1, fp);
+
+  fclose(fp);
+  printf("Snapshot saved to '%s'\n", path);
+  return 0;
+}
+
+static int cmd_load(char *args) {
+  if (args == NULL) {
+    printf("Usage: load PATH\n");
+    return 0;
+  }
+
+  char *path = strtok(args, " ");
+  if (path == NULL) {
+    printf("Usage: load PATH\n");
+    return 0;
+  }
+
+  FILE *fp = fopen(path, "rb");
+  if (fp == NULL) {
+    printf("Failed to open file '%s' for reading\n", path);
+    return 0;
+  }
+
+  fread(&nemu_state, sizeof(nemu_state), 1, fp);
+  fread(&cpu, sizeof(cpu), 1, fp);
+  fread(guest_to_host(PMEM_LEFT), CONFIG_MSIZE, 1, fp);
+  wp_load(fp);
+  extern uint64_t g_nr_guest_inst;
+  fread(&g_nr_guest_inst, sizeof(g_nr_guest_inst), 1, fp);
+
+  fclose(fp);
+  printf("Snapshot loaded from '%s'\n", path);
   return 0;
 }
 

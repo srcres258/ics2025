@@ -32,5 +32,7 @@ WP* wp_alloc();
 void wp_free(WP *wp);
 void wp_display();
 WP* wp_find(int NO);
+void wp_save(FILE *fp);
+void wp_load(FILE *fp);
 
 #endif

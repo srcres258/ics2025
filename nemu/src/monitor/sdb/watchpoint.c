@@ -16,6 +16,7 @@
 #include "sdb.h"
 #include <cpu/cpu.h>
 #include <isa.h>
+#include <stdio.h>
 
 #define NR_WP 32
 
@@ -115,4 +116,16 @@ void wp_check_all() {
     }
     wp = wp->next;
   }
+}
+
+void wp_save(FILE *fp) {
+  fwrite(wp_pool, sizeof(wp_pool), 1, fp);
+  fwrite(&head, sizeof(head), 1, fp);
+  fwrite(&free_, sizeof(free_), 1, fp);
+}
+
+void wp_load(FILE *fp) {
+  fread(wp_pool, sizeof(wp_pool), 1, fp);
+  fread(&head, sizeof(head), 1, fp);
+  fread(&free_, sizeof(free_), 1, fp);
 }
