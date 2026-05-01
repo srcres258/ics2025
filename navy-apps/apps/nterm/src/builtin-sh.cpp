@@ -27,14 +27,26 @@ static void sh_handle_cmd(const char *cmd) {
   while (*cmd && isspace(*cmd)) cmd++;
   if (*cmd == '\0') return;
 
-  if (strncmp(cmd, "echo", 4) != 0 || (!isspace(cmd[4]) && cmd[4] != '\0')) return;
-
-  cmd += 4;
-  while (*cmd && isspace(*cmd)) cmd++;
-
+  // Copy to mutable buffer, strip trailing newline
+  char buf[256];
   size_t len = strlen(cmd);
   if (len > 0 && cmd[len - 1] == '\n') len--;
-  sh_printf("%.*s\n", (int)len, cmd);
+  if (len >= sizeof(buf)) len = sizeof(buf) - 1;
+  memcpy(buf, cmd, len);
+  buf[len] = '\0';
+
+  // Parse first token as program path (ignore arguments for now)
+  char *prog = buf;
+  while (*prog && isspace(*prog)) prog++;
+  if (*prog == '\0') return;
+
+  char *end = prog;
+  while (*end && !isspace(*end)) end++;
+  if (*end) { *end = '\0'; end++; }
+
+  char *exec_argv[2] = {prog, NULL};
+  execve(prog, exec_argv, NULL);
+  sh_printf("execve failed\n");
 }
 
 void builtin_sh_run() {
