@@ -1,5 +1,6 @@
 #include <nterm.h>
 #include <stdarg.h>
+#include <stdlib.h>
 #include <unistd.h>
 #include <SDL.h>
 #include <ctype.h>
@@ -45,11 +46,12 @@ static void sh_handle_cmd(const char *cmd) {
   if (*end) { *end = '\0'; end++; }
 
   char *exec_argv[2] = {prog, NULL};
-  execve(prog, exec_argv, NULL);
-  sh_printf("execve failed\n");
+  execvp(prog, exec_argv);
+  sh_printf("execvp failed\n");
 }
 
 void builtin_sh_run() {
+  setenv("PATH", "/bin", 0);
   sh_banner();
   sh_prompt();
 
