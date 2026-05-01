@@ -1,5 +1,6 @@
 #include <NDL.h>
 #include <sdl-video.h>
+#include <sdl-audio.h>
 #include <assert.h>
 #include <string.h>
 #include <stdlib.h>
@@ -51,6 +52,7 @@ void SDL_FillRect(SDL_Surface *dst, SDL_Rect *dstrect, uint32_t color) {
 }
 
 void SDL_UpdateRect(SDL_Surface *s, int x, int y, int w, int h) {
+  SDL_CallbackHelper();
   if (w == 0) w = s->w;
   if (h == 0) h = s->h;
   NDL_DrawRect((uint32_t *)s->pixels, x, y, w, h);

@@ -55,6 +55,35 @@ size_t fb_write(const void *buf, size_t offset, size_t len) {
   return len;
 }
 
+size_t sbctl_read(void *buf, size_t offset, size_t len) {
+  AM_AUDIO_CONFIG_T cfg = io_read(AM_AUDIO_CONFIG);
+  AM_AUDIO_STATUS_T stat = io_read(AM_AUDIO_STATUS);
+  int free_bytes = cfg.bufsize - stat.count;
+  if (len >= sizeof(int)) {
+    *(int *)buf = free_bytes;
+    return sizeof(int);
+  }
+  return 0;
+}
+
+size_t sbctl_write(const void *buf, size_t offset, size_t len) {
+  if (len >= 12) {
+    const int *args = (const int *)buf;
+    io_write(AM_AUDIO_CTRL, args[0], args[1], args[2]);
+    return 12;
+  }
+  return 0;
+}
+
+size_t sb_write(const void *buf, size_t offset, size_t len) {
+  if (len > 0) {
+    Area area = { .start = (void *)buf, .end = (void *)((uint8_t *)buf + len) };
+    io_write(AM_AUDIO_PLAY, area);
+    return len;
+  }
+  return 0;
+}
+
 void init_device() {
   Log("Initializing devices...");
   ioe_init();

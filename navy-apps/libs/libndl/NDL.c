@@ -10,6 +10,8 @@ static int evtdev = -1;
 static int fbdev = -1;
 static int screen_w = 0, screen_h = 0;
 static uint64_t boot_time_us = 0;
+static int sb_fd = -1;
+static int sbctl_fd = -1;
 
 uint32_t NDL_GetTicks() {
   struct timeval tv;
@@ -68,16 +70,33 @@ void NDL_DrawRect(uint32_t *pixels, int x, int y, int w, int h) {
 }
 
 void NDL_OpenAudio(int freq, int channels, int samples) {
+  sbctl_fd = open("/dev/sbctl", O_RDWR);
+  int buf[3] = {freq, channels, samples};
+  write(sbctl_fd, buf, sizeof(buf));
+  sb_fd = open("/dev/sb", O_WRONLY);
 }
 
 void NDL_CloseAudio() {
+  if (sb_fd >= 0) {
+    close(sb_fd);
+    sb_fd = -1;
+  }
+  if (sbctl_fd >= 0) {
+    close(sbctl_fd);
+    sbctl_fd = -1;
+  }
 }
 
 int NDL_PlayAudio(void *buf, int len) {
-  return 0;
+  if (sb_fd < 0) return 0;
+  return write(sb_fd, buf, len);
 }
 
 int NDL_QueryAudio() {
+  if (sbctl_fd < 0) return 0;
+  int free_bytes;
+  if (read(sbctl_fd, &free_bytes, sizeof(int)) == sizeof(int))
+    return free_bytes;
   return 0;
 }
 

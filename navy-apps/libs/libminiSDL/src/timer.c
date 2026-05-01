@@ -1,5 +1,6 @@
 #include <NDL.h>
 #include <sdl-timer.h>
+#include <sdl-audio.h>
 #include <stdio.h>
 #include <sys/time.h>
 
@@ -12,6 +13,7 @@ int SDL_RemoveTimer(SDL_TimerID id) {
 }
 
 uint32_t SDL_GetTicks() {
+  SDL_CallbackHelper();
   static uint64_t boot_time_us = 0;
   struct timeval tv;
   gettimeofday(&tv, NULL);
@@ -21,4 +23,5 @@ uint32_t SDL_GetTicks() {
 }
 
 void SDL_Delay(uint32_t ms) {
+  SDL_CallbackHelper();
 }

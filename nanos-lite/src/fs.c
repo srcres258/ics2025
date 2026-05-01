@@ -6,6 +6,9 @@ size_t serial_write(const void *buf, size_t offset, size_t len);
 size_t events_read(void *buf, size_t offset, size_t len);
 size_t dispinfo_read(void *buf, size_t offset, size_t len);
 size_t fb_write(const void *buf, size_t offset, size_t len);
+size_t sbctl_read(void *buf, size_t offset, size_t len);
+size_t sbctl_write(const void *buf, size_t offset, size_t len);
+size_t sb_write(const void *buf, size_t offset, size_t len);
 
 typedef size_t (*ReadFn) (void *buf, size_t offset, size_t len);
 typedef size_t (*WriteFn) (const void *buf, size_t offset, size_t len);
@@ -39,6 +42,8 @@ static Finfo file_table[] __attribute__((used)) = {
   {"/dev/events", 0, 0, 0, events_read, invalid_write},
   {"/proc/dispinfo", 0, 0, 0, dispinfo_read, invalid_write},
   {"/dev/fb", 0, 0, 0, invalid_read, fb_write},
+  {"/dev/sbctl", 0, 0, 0, sbctl_read, sbctl_write},
+  {"/dev/sb", 0, 0, 0, invalid_read, sb_write},
 #include "files.h"
 };
 

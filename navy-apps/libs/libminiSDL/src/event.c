@@ -1,5 +1,6 @@
 #include <NDL.h>
 #include <SDL.h>
+#include <sdl-audio.h>
 #include <string.h>
 #include <stdio.h>
 
@@ -22,6 +23,7 @@ int SDL_PushEvent(SDL_Event *ev) {
 }
 
 int SDL_PollEvent(SDL_Event *ev) {
+  SDL_CallbackHelper();
   char buf[64];
   if (!NDL_PollEvent(buf, sizeof(buf))) return 0;
 
