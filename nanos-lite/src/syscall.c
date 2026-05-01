@@ -107,6 +107,12 @@ void do_syscall(Context *c) {
       a[3] = 0;
     } // fall through to SYS_execve
     case SYS_execve: {
+      int fd = fs_open((const char *)a[1], 0, 0);
+      if (fd < 0) {
+        c->GPRx = -2;
+        break;
+      }
+      fs_close(fd);
       context_uload(current, (const char *)a[1], (char *const *)a[2], (char *const *)a[3]);
       c->mepc = current->cp->mepc;
       c->mstatus = current->cp->mstatus;
