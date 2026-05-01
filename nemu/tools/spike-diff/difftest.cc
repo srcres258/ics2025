@@ -15,6 +15,7 @@
 
 #include "mmu.h"
 #include "sim.h"
+#include "encoding.h"
 #include "../../include/common.h"
 #include <difftest-def.h>
 
@@ -39,6 +40,11 @@ static debug_module_config_t difftest_dm_config = {
 struct diff_context_t {
   word_t gpr[MUXDEF(CONFIG_RVE, 16, 32)];
   word_t pc;
+  word_t _pad1; // mtvec
+  word_t _pad2; // mepc
+  word_t _pad3; // mcause
+  word_t _pad4; // mstatus
+  word_t satp;
 };
 
 static sim_t* s = NULL;
@@ -60,6 +66,7 @@ void sim_t::diff_get_regs(void* diff_context) {
     ctx->gpr[i] = state->XPR[i];
   }
   ctx->pc = state->pc;
+  ctx->satp = p->get_csr(CSR_SATP);
 }
 
 void sim_t::diff_set_regs(void* diff_context) {
@@ -68,6 +75,7 @@ void sim_t::diff_set_regs(void* diff_context) {
     state->XPR.write(i, (sword_t)ctx->gpr[i]);
   }
   state->pc = ctx->pc;
+  p->put_csr(CSR_SATP, ctx->satp);
 }
 
 void sim_t::diff_memcpy(reg_t dest, void* src, size_t n) {

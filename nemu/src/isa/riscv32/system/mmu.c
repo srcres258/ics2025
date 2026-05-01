@@ -62,6 +62,19 @@ paddr_t isa_mmu_translate(vaddr_t vaddr, int len, int type) {
     return MEM_RET_FAIL;
   }
 
+  bool need_writeback = false;
+  if (!(pte & PTE_A)) {
+    pte |= PTE_A;
+    need_writeback = true;
+  }
+  if ((type == MEM_TYPE_WRITE) && !(pte & PTE_D)) {
+    pte |= PTE_D;
+    need_writeback = true;
+  }
+  if (need_writeback) {
+    paddr_write(pte_addr, sizeof(uint32_t), pte);
+  }
+
   // Physical address = (PTE.PPN << 12) | offset
   paddr_t pa = ((paddr_t)(pte >> 10) << 12) | (paddr_t)(vaddr & 0xFFF);
 
