@@ -67,6 +67,30 @@ void __am_switch(Context *c) {
 }
 
 void map(AddrSpace *as, void *va, void *pa, int prot) {
+  PTE *pgdir = (PTE *)as->ptr;
+  uintptr_t vpn1 = ((uintptr_t)va >> 22) & 0x3FF;
+  uintptr_t vpn0 = ((uintptr_t)va >> 12) & 0x3FF;
+
+  PTE *pde = &pgdir[vpn1];
+
+  if (!(*pde & PTE_V)) {
+    PTE *pt = (PTE *)pgalloc_usr(PGSIZE);
+    memset(pt, 0, PGSIZE);
+    *pde = (((uintptr_t)pt >> 12) << 10) | PTE_V;
+  }
+
+  PTE *pt = (PTE *)(((uintptr_t)(*pde >> 10)) << 12);
+
+  uintptr_t flags = PTE_V | PTE_R | PTE_W | PTE_X;
+
+  if (((uintptr_t)va >= (uintptr_t)USER_SPACE.start) &&
+      ((uintptr_t)va < (uintptr_t)USER_SPACE.end)) {
+    flags = PTE_V | PTE_U;
+    if (prot & MMAP_READ)  flags |= PTE_R | PTE_X;
+    if (prot & MMAP_WRITE) flags |= PTE_W;
+  }
+
+  pt[vpn0] = (((uintptr_t)pa >> 12) << 10) | flags;
 }
 
 Context *ucontext(AddrSpace *as, Area kstack, void *entry) {

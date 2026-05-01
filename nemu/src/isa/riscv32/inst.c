@@ -32,6 +32,7 @@ enum {
 
 static word_t csr_read(uint32_t csr_addr) {
   switch (csr_addr) {
+    case 0x180: return cpu.satp;
     case 0x300: return cpu.mstatus;
     case 0x305: return cpu.mtvec;
     case 0x341: return cpu.mepc;
@@ -42,6 +43,7 @@ static word_t csr_read(uint32_t csr_addr) {
 
 static void csr_write(uint32_t csr_addr, word_t val) {
   switch (csr_addr) {
+    case 0x180: cpu.satp    = val; break;
     case 0x300: cpu.mstatus = val; break;
     case 0x305: cpu.mtvec   = val; break;
     case 0x341: cpu.mepc    = val; break;

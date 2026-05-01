@@ -10,7 +10,10 @@ void* new_page(size_t nr_page) {
 
 #ifdef HAS_VME
 static void* pg_alloc(int n) {
-  return NULL;
+  int nr_page = n / PGSIZE;
+  void *p = new_page(nr_page);
+  memset(p, 0, nr_page * PGSIZE);
+  return p;
 }
 #endif
 
