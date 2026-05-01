@@ -15,6 +15,7 @@
 
 #include <isa.h>
 #include <cpu/cpu.h>
+#include <cpu/difftest.h>
 #include <readline/readline.h>
 #include <readline/history.h>
 #include <memory/paddr.h>
@@ -78,6 +79,8 @@ static int cmd_p(char *args);
 static int cmd_x(char *args);
 static int cmd_w(char *args);
 static int cmd_d(char *args);
+static int cmd_attach(char *args);
+static int cmd_detach(char *args);
 extern void wp_display();
 
 static struct {
@@ -94,6 +97,8 @@ static struct {
   { "x", "Scan memory starting from EXPR", cmd_x },
   { "w", "Set watchpoint on expression", cmd_w },
   { "d", "Delete watchpoint N", cmd_d },
+  { "attach", "Attach to DiffTest (resume comparison with reference)", cmd_attach },
+  { "detach", "Detach from DiffTest (pause comparison with reference)", cmd_detach },
 
 };
 
@@ -276,6 +281,16 @@ static int cmd_d(char *args) {
 
   wp_free(wp);
   printf("Watchpoint %d deleted\n", (int)no);
+  return 0;
+}
+
+static int cmd_attach(char *args) {
+  difftest_attach();
+  return 0;
+}
+
+static int cmd_detach(char *args) {
+  difftest_detach();
   return 0;
 }
 
