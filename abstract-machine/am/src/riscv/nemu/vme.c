@@ -94,5 +94,10 @@ void map(AddrSpace *as, void *va, void *pa, int prot) {
 }
 
 Context *ucontext(AddrSpace *as, Area kstack, void *entry) {
-  return NULL;
+  Context *cp = (Context *)((uintptr_t)kstack.end - sizeof(Context));
+  *cp = (Context){0};
+  cp->mepc = (uintptr_t)entry;
+  cp->mstatus = 0x1800;  // MPP = M-mode, for difftest
+  cp->pdir = as->ptr;
+  return cp;
 }

@@ -78,8 +78,5 @@ paddr_t isa_mmu_translate(vaddr_t vaddr, int len, int type) {
   // Physical address = (PTE.PPN << 12) | offset
   paddr_t pa = ((paddr_t)(pte >> 10) << 12) | (paddr_t)(vaddr & 0xFFF);
 
-  // Kernel identity mapping: pa must equal va
-  assert((paddr_t)vaddr == pa);
-
   return pa;
 }

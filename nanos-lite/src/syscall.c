@@ -102,10 +102,8 @@ void do_syscall(Context *c) {
     case SYS_yield: yield(); c->GPRx = 0; break;
     case SYS_exit: {
       printf(" -> exit(%d)\n", (int)a[1]);
-      a[1] = (uintptr_t)"/bin/nterm";
-      a[2] = 0;
-      a[3] = 0;
-    } // fall through to SYS_execve
+      halt((int)a[1]);
+    }
     case SYS_execve: {
       int fd = fs_open((const char *)a[1], 0, 0);
       if (fd < 0) {
