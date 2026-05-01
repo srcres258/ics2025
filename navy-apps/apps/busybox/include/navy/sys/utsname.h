@@ -1,0 +1,18 @@
+#ifndef _SYS_UTSNAME_H
+#define _SYS_UTSNAME_H
+
+#define UTSNAME_LENGTH 65
+
+struct utsname {
+  char sysname[UTSNAME_LENGTH];
+  char nodename[UTSNAME_LENGTH];
+  char release[UTSNAME_LENGTH];
+  char version[UTSNAME_LENGTH];
+  char machine[UTSNAME_LENGTH];
+};
+
+static inline int uname(struct utsname *buf) {
+  return -1;
+}
+
+#endif

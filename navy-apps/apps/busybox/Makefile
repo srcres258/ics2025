@@ -2,7 +2,7 @@ REPO_PATH = repo
 CONFIG_FILE = config/nanos-lite.config
 PATCH_FILE = $(abspath patch/diff.patch)
 ifeq ($(wildcard repo/include/busybox.h),)
-  $(shell git clone --depth=1 -b 1_32_stable git://git.busybox.net/busybox $(REPO_PATH))
+  $(shell git clone --depth=1 -b 1_32_stable https://git.busybox.net/busybox $(REPO_PATH))
   $(shell cd $(REPO_PATH) && git apply $(PATCH_FILE))
   $(shell cp $(CONFIG_FILE) $(REPO_PATH)/.config)
 endif
@@ -13,7 +13,7 @@ include $(NAVY_HOME)/Makefile
 ifeq ($(ISA), native)
 CFLAGS += -I$(WORK_DIR)/include/native/
 else
-CFLAGS += -I$(WORK_DIR)/include/navy/ -D__GLIBC__ -fdata-sections -ffunction-sections -nostdlib
+CFLAGS += -I$(WORK_DIR)/include/navy/ -D__GLIBC__ -fdata-sections -ffunction-sections
 comma = ,
 LDFLAGS := $(addprefix -Wl$(comma), $(LDFLAGS))
 export LDFLAGS

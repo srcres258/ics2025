@@ -19,7 +19,9 @@ void hello_fun(void *arg) {
   int j = 1;
   int id = (int)(uintptr_t)arg;
   while (1) {
-    Log("Hello World from Nanos-lite with id '%d' for the %dth time!", id, j);
+    if (j % 1000 == 0) {
+      Log("Hello World from Nanos-lite with id '%d' for the %dth time!", id, j);
+    }
     j ++;
     yield();
   }

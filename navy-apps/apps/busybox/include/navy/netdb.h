@@ -20,3 +20,4 @@ struct sockaddr {
 typedef unsigned long int nfds_t;
 
 extern int h_errno;
+const char *hstrerror(int err);
